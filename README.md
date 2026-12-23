@@ -187,6 +187,6 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 
 ## Licence and credits
 
-No open-source licence has been chosen yet, so all rights are reserved. You can read the code here, but ask before reusing it.
+Sovereign is released under the [MIT License](LICENSE). The fonts and icons keep their own licences.
 
 Fonts: [Jost](https://fontsource.org/fonts/jost) and [Marcellus](https://fontsource.org/fonts/marcellus), under the SIL Open Font License. Icons: [Lucide](https://lucide.dev), under the ISC License.

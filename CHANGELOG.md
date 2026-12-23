@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Released the project under the MIT License
+
 ## 1.0.0 - 2026-12-23
 
 First release.

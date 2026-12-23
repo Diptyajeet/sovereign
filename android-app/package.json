@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Sovereign for Android: offline fitness app with automatic step counting.",
   "author": "Diptyajeet Kar",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "homepage": "https://github.com/Diptyajeet/sovereign#readme",
   "repository": { "type": "git", "url": "git+https://github.com/Diptyajeet/sovereign.git", "directory": "android-app" },
   "private": true,

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Daily fitness web app: goals, streaks, guided workouts and a food diary.",
   "author": "Diptyajeet Kar",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "homepage": "https://github.com/Diptyajeet/sovereign#readme",
   "repository": { "type": "git", "url": "git+https://github.com/Diptyajeet/sovereign.git" },
   "private": true,

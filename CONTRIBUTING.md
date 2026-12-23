@@ -17,6 +17,10 @@ Follow [Run the web app](README.md#run-the-web-app), or [`android-app/README.md`
 
 `shared/exercises.js`, `shared/goals.js` and `server/foods.js` are copied into `android-app/shared/`. Change both copies together, or the two apps will count differently.
 
+## Licence
+
+Contributions are released under the [MIT License](LICENSE).
+
 ## Never commit
 
 - `.env`, API keys or signing keys
