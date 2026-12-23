@@ -1,0 +1,64 @@
+# Sovereign for Android
+
+The Sovereign fitness app as an installable Android app. It works offline and keeps all data on the phone. To install it, see [INSTALL.md](INSTALL.md).
+
+## How it fits together
+
+- `src/`: the React interface, adapted from the web app
+- `src/engine.js`: all data and rules (goals, streaks, history, backup). It replaces the web app's server and answers the same calls.
+- `src/photo.js`, `src/address.js`: optional photo estimates through the web app's server
+- `shared/`: exercises, goal rules and foods, copied from the web app
+- `android/app/src/main/java/app/sovereign/fitness/`
+  - `StepLedger.kt`: turns the phone's step counter into steps per day, including restarts and midnight. Plain Kotlin with no Android code.
+  - `StepStore.kt`: saves the ledger
+  - `StepService.kt`: the background counter with its notification, a 15-minute safety check, and the restart after a reboot
+  - `SovereignPlugin.kt`: the bridge between the interface and the phone
+- `android/app/src/sim/`: a second build with a stand-in step sensor that `adb` can drive. For testing only.
+
+## Build
+
+Needs Node 22.13+, Android SDK 35 and Java 21 (the one inside Android Studio works). Tell Gradle where the SDK is, either with the `ANDROID_HOME` variable or in `android/local.properties`:
+
+```
+sdk.dir=C\:/Users/you/AppData/Local/Android/Sdk
+```
+
+Then, on Windows:
+
+```
+npm install
+npm test
+npm run sync
+cd android
+set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr
+gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+```
+
+On macOS or Linux, set `JAVA_HOME` with `export` and use `./gradlew`.
+
+The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. The build is set never to download Android SDK parts by itself.
+
+It is a debug build, signed with the debug key of the computer that built it (`.android/debug.keystore` in the user folder). Updates must be signed with the same key to install over an existing copy, so keep that file private and backed up. A store release would need its own key.
+
+Capacitor 7 is used on purpose: it matches Android SDK 35. Newer versions need a newer SDK.
+
+## Drive the stand-in step sensor
+
+```
+gradlew.bat :app:assembleSim
+adb shell am broadcast -n app.sovereign.fitness.sim/app.sovereign.fitness.SimReceiver --el counter 5000
+```
+
+The first number is the starting point. Each later number adds the difference.
+
+## How steps are counted
+
+- The hardware counter gives steps since the phone was switched on. Only the difference between readings is added.
+- After a restart, the new count is added from zero.
+- Steps that span midnight are shared between the days by time. While counting runs normally, the gap is seconds. After a long gap it is an estimate.
+- Steps walked while the phone is restarting, or just before it, can be missed.
+- Typed steps are kept apart from counted ones, and the day shows the sum.
+
+## Privacy
+
+No account, analytics or ads. The interface cannot reach the internet. The only network request is the optional photo estimate, sent to the address the user enters. Plain `http` is accepted only for home-network addresses. The Claude key stays on the computer and is never in the app. Data is left out of Google cloud backups.

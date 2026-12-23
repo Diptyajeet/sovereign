@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sovereign</string>
+    <string name="title_activity_main">Sovereign</string>
+    <string name="package_name">app.sovereign.fitness</string>
+    <string name="custom_url_scheme">app.sovereign.fitness</string>
+    <bool name="simulated_sensor">false</bool>
+    <string name="steps_channel">Step counting</string>
+    <string name="steps_today">%s steps today</string>
+    <string name="steps_left">%s to your goal</string>
+    <string name="steps_done">Walking goal reached</string>
+</resources>

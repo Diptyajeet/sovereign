@@ -1,0 +1,24 @@
+# Dependencies and builds
+node_modules/
+dist/
+*.apk
+*.aab
+
+# Private: keys, settings and the health database
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
+*.jks
+*.keystore
+
+# Logs and local tools
+*.log
+.claude/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

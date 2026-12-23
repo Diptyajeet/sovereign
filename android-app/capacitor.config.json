@@ -1,0 +1,8 @@
+{
+  "appId": "app.sovereign.fitness",
+  "appName": "Sovereign",
+  "webDir": "dist",
+  "backgroundColor": "#f4f5f7",
+  "android": { "adjustMarginsForEdgeToEdge": "disable", "minWebViewVersion": 111 },
+  "server": { "errorPath": "unsupported.html" }
+}

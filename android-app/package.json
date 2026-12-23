@@ -1,0 +1,35 @@
+{
+  "name": "sovereign-android",
+  "version": "1.0.0",
+  "description": "Sovereign for Android: offline fitness app with automatic step counting.",
+  "author": "Diptyajeet Kar",
+  "license": "UNLICENSED",
+  "homepage": "https://github.com/Diptyajeet/sovereign#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/Diptyajeet/sovereign.git", "directory": "android-app" },
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev": "vite --port 4610",
+    "build": "vite build",
+    "sync": "vite build && cap sync android",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/app": "7.1.2",
+    "@capacitor/core": "7.6.11",
+    "@fontsource-variable/jost": "^5.3.1",
+    "@fontsource/marcellus": "^5.3.1",
+    "lucide-react": "^1.95.0",
+    "motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.6.11",
+    "@vitejs/plugin-react": "^6.4.0",
+    "vite": "^8.4.5"
+  }
+}

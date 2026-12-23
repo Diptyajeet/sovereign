@@ -1,0 +1,263 @@
+import express from 'express';
+import { z } from 'zod';
+import { hashPassword, checkPassword, startSession, endSession, requireUser, limiter } from './auth.js';
+import { analyzeMeal, FoodAIError } from './food-ai.js';
+import { searchFoods } from './foods.js';
+import { ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
+import { progressOf } from '../shared/goals.js';
+
+const isoDate = (d) => d.toISOString().slice(0, 10);
+const shift = (date, n) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return isoDate(d); };
+const weekday = (date) => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+// Dates are the user's local calendar day. One day of slack covers time zones ahead of the server.
+const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(+d) && isoDate(d) === s && s >= '2000-01-01' && s <= shift(isoDate(new Date()), 1);
+}, 'That date is not available.');
+
+const WORKOUT_IDS = ALL_WORKOUTS.map((w) => w.id);
+const Register = z.object({
+  name: z.string().trim().min(1, 'Enter your name.').max(40),
+  email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')).pipe(z.string().max(200)),
+  password: z.string().min(8, 'Use at least 8 characters for your password.').max(200),
+});
+const Login = z.object({ email: z.string().trim().max(200), password: z.string().max(200) });
+const Profile = z.object({
+  name: z.string().trim().min(1).max(40),
+  sex: z.enum(['male', 'female', 'unspecified']),
+  age: z.number().int().min(13, 'Age must be 13 or over.').max(100),
+  height_cm: z.number().min(100, 'Height must be 100 cm or more.').max(250),
+  weight_kg: z.number().min(25, 'Weight must be 25 kg or more.').max(350),
+  aim: z.enum(['lose', 'maintain', 'build']),
+  steps_goal: z.number().int().min(1000).max(50000),
+  workout_goal: z.number().int().min(1).max(6),
+  water_goal: z.number().int().min(1).max(20),
+  calorie_goal: z.number().int().min(1200, 'Calorie goal must be 1,200 or more.').max(6000),
+  training_days: z.array(z.number().int().min(0).max(6)).min(1, 'Pick at least one training day.').max(7),
+  favorites: z.array(z.enum(WORKOUT_IDS)).min(1, 'Pick at least one workout.').max(20),
+  today: DateStr,
+});
+const grams = z.number().min(0).max(1000).default(0);
+const Foods = z.object({
+  meal: z.enum(['Breakfast', 'Lunch', 'Dinner', 'Snack']),
+  source: z.enum(['photo', 'search', 'manual']),
+  items: z.array(z.object({
+    name: z.string().trim().min(1, 'Name the food.').max(80),
+    portion: z.string().trim().max(80).default(''),
+    kcal: z.number().min(0).max(5000), protein: grams, carbs: grams, fat: grams,
+  })).min(1).max(20),
+});
+const Workout = z.object({
+  type: z.enum(WORKOUT_IDS),
+  minutes: z.number().positive('Enter how many minutes it took.').max(600),
+  detail: z.string().trim().max(80).default(''),
+});
+const Photo = z.object({
+  mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  data: z.string().min(100).max(7_000_000).regex(/^[A-Za-z0-9+/]+=*$/),
+  note: z.string().trim().max(200).default(''),
+});
+
+export function createApp(db, { analyze = analyzeMeal } = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });
+    next();
+  });
+  app.use('/api/food/analyze', express.json({ limit: '8mb' }));
+  app.use(express.json({ limit: '100kb' }));
+
+  const auth = requireUser(db);
+  const authLimit = limiter(20, 10 * 60_000, (r) => r.ip);
+  const photoLimit = limiter(40, 60 * 60_000, (r) => r.user.id);
+
+  const publicUser = ({ pass, created_at, ...u }) => ({
+    ...u, onboarded: !!u.onboarded, training_days: JSON.parse(u.training_days), favorites: JSON.parse(u.favorites),
+  });
+  const goalsFor = (u, date) => ({
+    steps_goal: u.steps_goal, water_goal: u.water_goal, calorie_goal: u.calorie_goal,
+    workout_goal: JSON.parse(u.training_days).includes(weekday(date)) ? u.workout_goal : 0,
+  });
+  const ensureDay = (u, date) => {
+    const g = goalsFor(u, date);
+    db.prepare(`INSERT INTO days (user_id, date, steps_goal, workout_goal, water_goal, calorie_goal)
+      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`).run(u.id, date, g.steps_goal, g.workout_goal, g.water_goal, g.calorie_goal);
+  };
+
+  function readDay(u, date) {
+    const row = db.prepare('SELECT * FROM days WHERE user_id = ? AND date = ?').get(u.id, date)
+      ?? { steps: 0, water: 0, ...goalsFor(u, date) };
+    const workouts = db.prepare('SELECT id, type, minutes, detail, kcal FROM workouts WHERE user_id = ? AND date = ? ORDER BY id').all(u.id, date);
+    const foods = db.prepare('SELECT id, meal, name, portion, kcal, protein, carbs, fat, source FROM foods WHERE user_id = ? AND date = ? ORDER BY id').all(u.id, date);
+    const sum = (k) => Math.round(foods.reduce((n, f) => n + f[k], 0));
+    const totals = { kcal: sum('kcal'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
+    const { steps, water, steps_goal, workout_goal, water_goal, calorie_goal } = row;
+    return {
+      date, steps, water, steps_goal, workout_goal, water_goal, calorie_goal, workouts, foods, totals,
+      burned: workouts.reduce((n, w) => n + w.kcal, 0) + stepKcal(steps, u.weight_kg ?? 70),
+      progress: progressOf({ ...row, workouts: workouts.length, kcal: totals.kcal }),
+    };
+  }
+
+  const parse = (schema, value) => schema.parse(value);
+  const route = (fn) => async (req, res) => { const out = await fn(req, res); if (!res.headersSent) res.json(out ?? { ok: true }); };
+  const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
+
+  // ---- Account
+  app.post('/api/auth/register', authLimit, route(async (req, res) => {
+    const b = parse(Register, req.body);
+    const pass = await hashPassword(b.password);
+    if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(b.email)) throw fail(409, 'An account with this email already exists. Sign in instead.');
+    const { lastInsertRowid } = db.prepare('INSERT INTO users (email, name, pass) VALUES (?, ?, ?)').run(b.email, b.name, pass);
+    startSession(db, res, lastInsertRowid);
+    return publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(lastInsertRowid));
+  }));
+  app.post('/api/auth/login', authLimit, route(async (req, res) => {
+    const b = parse(Login, req.body);
+    const u = db.prepare('SELECT * FROM users WHERE email = ?').get(b.email);
+    if (!(await checkPassword(b.password, u?.pass))) throw fail(401, 'That email and password do not match.');
+    startSession(db, res, u.id);
+    return publicUser(u);
+  }));
+  app.post('/api/auth/logout', route((req, res) => { endSession(db, req, res); }));
+
+  app.use('/api', auth);
+  app.get('/api/me', route((req) => publicUser(req.user)));
+  app.put('/api/profile', route((req) => {
+    const b = parse(Profile, req.body);
+    const id = req.user.id;
+    const days = JSON.stringify([...new Set(b.training_days)].sort());
+    db.prepare(`UPDATE users SET name=?, sex=?, age=?, height_cm=?, weight_kg=?, aim=?, steps_goal=?, workout_goal=?,
+      water_goal=?, calorie_goal=?, training_days=?, favorites=?, onboarded=1 WHERE id=?`)
+      .run(b.name, b.sex, b.age, b.height_cm, b.weight_kg, b.aim, b.steps_goal, b.workout_goal, b.water_goal, b.calorie_goal, days, JSON.stringify(b.favorites), id);
+    const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    const g = goalsFor(u, b.today);
+    db.prepare('UPDATE days SET steps_goal=?, workout_goal=?, water_goal=?, calorie_goal=? WHERE user_id=? AND date=?')
+      .run(g.steps_goal, g.workout_goal, g.water_goal, g.calorie_goal, id, b.today);
+    if (!req.user.onboarded || req.user.weight_kg !== b.weight_kg) {
+      db.prepare('INSERT INTO weights VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET kg = excluded.kg').run(id, b.today, b.weight_kg);
+    }
+    return publicUser(u);
+  }));
+  app.delete('/api/account', authLimit, route(async (req, res) => {
+    const { password } = parse(z.object({ password: z.string().max(200) }), req.body);
+    if (!(await checkPassword(password, req.user.pass))) throw fail(403, 'That password is not right.');
+    endSession(db, req, res);
+    db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+  }));
+
+  // ---- Daily log
+  app.get('/api/day/:date', route((req) => readDay(req.user, parse(DateStr, req.params.date))));
+  const counter = (column, max) => route((req) => {
+    const date = parse(DateStr, req.params.date);
+    const { delta } = parse(z.object({ delta: z.number().int().min(-max).max(max) }), req.body);
+    ensureDay(req.user, date);
+    db.prepare(`UPDATE days SET ${column} = MIN(${max}, MAX(0, ${column} + ?)) WHERE user_id = ? AND date = ?`).run(delta, req.user.id, date);
+    return readDay(req.user, date);
+  });
+  app.post('/api/day/:date/steps', counter('steps', 100000));
+  app.post('/api/day/:date/water', counter('water', 40));
+  app.post('/api/day/:date/workouts', route((req) => {
+    const date = parse(DateStr, req.params.date);
+    const b = parse(Workout, req.body);
+    ensureDay(req.user, date);
+    db.prepare('INSERT INTO workouts (user_id, date, type, minutes, detail, kcal) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(req.user.id, date, b.type, b.minutes, b.detail, burnKcal(findWorkout(b.type).met, req.user.weight_kg ?? 70, b.minutes));
+    return readDay(req.user, date);
+  }));
+  app.post('/api/day/:date/foods', route((req) => {
+    const date = parse(DateStr, req.params.date);
+    const b = parse(Foods, req.body);
+    ensureDay(req.user, date);
+    const add = db.prepare('INSERT INTO foods (user_id, date, meal, name, portion, kcal, protein, carbs, fat, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const f of b.items) add.run(req.user.id, date, b.meal, f.name, f.portion, f.kcal, f.protein, f.carbs, f.fat, b.source);
+    return readDay(req.user, date);
+  }));
+  for (const table of ['workouts', 'foods']) {
+    app.delete(`/api/${table}/:id`, route((req) => {
+      const row = db.prepare(`DELETE FROM ${table} WHERE id = ? AND user_id = ? RETURNING date`).get(Number(req.params.id) || 0, req.user.id);
+      if (!row) throw fail(404, 'That entry is already gone.');
+      return readDay(req.user, row.date);
+    }));
+  }
+
+  // ---- Food
+  app.get('/api/foods/search', route((req) => searchFoods(String(req.query.q ?? '').slice(0, 60))));
+  app.post('/api/food/analyze', photoLimit, route((req) => analyze(parse(Photo, req.body))));
+
+  // ---- Progress
+  app.post('/api/weight', route((req) => {
+    const b = parse(z.object({ date: DateStr, kg: z.number().min(25, 'Weight must be 25 kg or more.').max(350) }), req.body);
+    db.prepare('INSERT INTO weights VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET kg = excluded.kg').run(req.user.id, b.date, b.kg);
+    db.prepare('UPDATE users SET weight_kg = (SELECT kg FROM weights WHERE user_id = ?1 ORDER BY date DESC LIMIT 1) WHERE id = ?1').run(req.user.id);
+  }));
+  app.get('/api/stats', route((req) => {
+    const to = parse(DateStr, req.query.to);
+    const u = req.user;
+    const rows = db.prepare(`SELECT d.*,
+        (SELECT COUNT(*) FROM workouts w WHERE w.user_id = d.user_id AND w.date = d.date) AS workouts,
+        (SELECT COALESCE(SUM(minutes), 0) FROM workouts w WHERE w.user_id = d.user_id AND w.date = d.date) AS minutes,
+        (SELECT COALESCE(SUM(kcal), 0) FROM foods f WHERE f.user_id = d.user_id AND f.date = d.date) AS kcal
+      FROM days d WHERE d.user_id = ? AND d.date <= ? ORDER BY d.date`).all(u.id, to);
+    const kept = new Set();
+    const byDate = new Map(rows.map((r) => {
+      const p = progressOf(r);
+      if (p.walk.done && p.train.done) kept.add(r.date);
+      return [r.date, { ...r, done: Object.values(p).filter((x) => x.done).length }];
+    }));
+    // Today only counts once it is earned, but an unfinished today never breaks a streak.
+    let streak = 0;
+    for (let d = kept.has(to) ? to : shift(to, -1); kept.has(d); d = shift(d, -1)) streak++;
+    let best = 0; let run = 0; let prev = '';
+    for (const d of kept) { run = prev && shift(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+
+    const series = Array.from({ length: 84 }, (_, i) => {
+      const date = shift(to, i - 83);
+      const r = byDate.get(date);
+      const g = goalsFor(u, date);
+      return {
+        date, steps: r?.steps ?? 0, workouts: r?.workouts ?? 0, minutes: Math.round(r?.minutes ?? 0), water: r?.water ?? 0,
+        kcal: Math.round(r?.kcal ?? 0), done: r?.done ?? 0, logged: !!r,
+        steps_goal: r?.steps_goal ?? g.steps_goal, calorie_goal: r?.calorie_goal ?? g.calorie_goal,
+      };
+    });
+    const total = (k) => Math.round(rows.reduce((n, r) => n + r[k], 0));
+    const totals = { steps: total('steps'), workouts: total('workouts'), minutes: total('minutes') };
+    const topSteps = Math.max(0, ...rows.map((r) => r.steps));
+    const perfect = rows.filter((r) => byDate.get(r.date).done === 4).length;
+    const badge = (id, name, how, value, target) => ({ id, name, how, value: Math.min(value, target), target, earned: value >= target });
+    return {
+      streak, best, totals, series,
+      weights: db.prepare('SELECT date, kg FROM weights WHERE user_id = ? AND date <= ? ORDER BY date DESC LIMIT 60').all(u.id, to).reverse(),
+      badges: [
+        badge('first', 'First rite', 'Log your first workout', totals.workouts, 1),
+        badge('march', 'Long march', 'Walk 10,000 steps in one day', topSteps, 10000),
+        badge('perfect', 'Full ascent', 'Complete all four goals in a day', perfect, 1),
+        badge('week', 'Seven days held', 'Keep a 7-day streak', best, 7),
+        badge('forge', 'Forged', 'Finish 25 workouts', totals.workouts, 25),
+        badge('month', 'Unbroken', 'Keep a 30-day streak', best, 30),
+        badge('realm', 'Cross the realm', 'Walk 250,000 steps in total', totals.steps, 250000),
+        badge('hours', 'Ten hours', 'Train for 600 minutes in total', totals.minutes, 600),
+      ],
+    };
+  }));
+  app.get('/api/export', route((req, res) => {
+    const all = (t) => db.prepare(`SELECT * FROM ${t} WHERE user_id = ? ORDER BY date`).all(req.user.id).map(({ user_id, ...r }) => r);
+    res.set('Content-Disposition', 'attachment; filename="sovereign-export.json"');
+    const { id, ...profile } = publicUser(req.user);
+    return { profile, days: all('days'), workouts: all('workouts'), foods: all('foods'), weights: all('weights') };
+  }));
+
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
+  app.use('/api', (err, _req, res, _next) => {
+    if (err instanceof z.ZodError) return res.status(400).json({ error: err.issues[0].message });
+    if (err instanceof FoodAIError) return res.status(err.status).json({ error: err.message, code: err.code });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'That photo is too large.' });
+    if (err.expose && err.status) return res.status(err.status).json({ error: err.message });
+    console.error(err);
+    res.status(500).json({ error: 'Something went wrong on the server. Try again.' });
+  });
+  return app;
+}
