@@ -5,7 +5,10 @@
   "author": "Diptyajeet Kar",
   "license": "MIT",
   "homepage": "https://github.com/Diptyajeet/sovereign#readme",
-  "repository": { "type": "git", "url": "git+https://github.com/Diptyajeet/sovereign.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Diptyajeet/sovereign.git"
+  },
   "private": true,
   "type": "module",
   "engines": {
@@ -24,6 +27,7 @@
     "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/jost": "^5.3.1",
     "@fontsource/marcellus": "^5.3.1",
+    "@libsql/client": "^0.18.0",
     "express": "^5.3.0",
     "lucide-react": "^1.95.0",
     "motion": "^15.0.3",

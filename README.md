@@ -3,6 +3,7 @@
   <h1>Sovereign</h1>
   <p><strong>A daily fitness app for the web and Android, set in white marble and gold.</strong></p>
   <p>Walk, train, drink and eat toward goals you set yourself. Each goal is a step up to the throne, and its gold edge fills as you go.</p>
+  <p><strong><a href="https://sovereign-fitness.vercel.app">Open the live site</a></strong> · <a href="https://github.com/Diptyajeet/sovereign/releases/latest">Download for Android</a></p>
 </div>
 
 <p align="center">
@@ -23,10 +24,12 @@
 
 ## Contents
 
+- [Live site](#live-site)
 - [Features](#features)
 - [Two apps, one design](#two-apps-one-design)
 - [Install on Android](#install-on-android)
 - [Run the web app](#run-the-web-app)
+- [Deploy your own](#deploy-your-own)
 - [Photo calorie estimates](#photo-calorie-estimates)
 - [How things are counted](#how-things-are-counted)
 - [How it is built](#how-it-is-built)
@@ -34,6 +37,18 @@
 - [Privacy and security](#privacy-and-security)
 - [Known limits](#known-limits)
 - [Licence and credits](#licence-and-credits)
+
+## Live site
+
+**https://sovereign-fitness.vercel.app**
+
+Create an account with an email address and password, and your diary is there on any device you sign in from. The site runs on Vercel, with its data in a Turso database in Mumbai.
+
+Before you sign up:
+
+- There is no password reset yet, so keep your password somewhere safe.
+- Photo calorie estimates are switched off on the live site. Food search and manual entries work.
+- You can export your data or delete your account and its records at any time in Settings.
 
 ## Features
 
@@ -54,8 +69,8 @@ The leaderboard is a "coming soon" page. No ranking or sharing exists yet.
 | | Web app | Android app |
 | --- | --- | --- |
 | Location | repository root | [`android-app/`](android-app/) |
-| Account | email and password on your own server | none |
-| Data | SQLite file on the server | one file on the phone |
+| Account | email and password | none |
+| Data | Turso database on the live site, or a SQLite file on your own computer | one file on the phone |
 | Steps | typed in, or estimated by a walk timer | counted by the phone, or typed in |
 | Works offline | needs its server | yes, except photo estimates |
 | Photo estimates | through the server | through your web app's server |
@@ -72,6 +87,8 @@ Needs Android 8 or newer.
 The app is not in the Play Store, so Android asks you to allow the install.
 
 ## Run the web app
+
+To use Sovereign without installing anything, open the [live site](#live-site). To run your own copy:
 
 Needs [Node.js](https://nodejs.org) 22.13 or newer.
 
@@ -93,12 +110,26 @@ All settings are optional. Copy `.env.example` to `.env` to change them.
 | `ANTHROPIC_API_KEY` | none | Turns on photo calorie estimates |
 | `PORT` | `4600` | Port the server listens on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to allow other devices on your network |
-| `COOKIE_SECURE` | off | Set to `1` when serving over HTTPS |
+| `COOKIE_SECURE` | off | Set to `1` when serving over HTTPS. Always on when hosted on Vercel. |
 | `DB_FILE` | `data/sovereign.db` | Location of the database |
 
 ### Open it from another device
 
-Set `HOST=0.0.0.0`, restart, and open `http://<your computer's IP address>:4600` on the same Wi-Fi. Only do this on a network you trust, because the connection is not encrypted. To put the app on the internet, host it behind HTTPS and set `COOKIE_SECURE=1`.
+Set `HOST=0.0.0.0`, restart, and open `http://<your computer's IP address>:4600` on the same Wi-Fi. Only do this on a network you trust, because the connection is not encrypted.
+
+## Deploy your own
+
+The repository is set up for [Vercel](https://vercel.com) with a [Turso](https://vercel.com/marketplace/tursocloud) database. Both have a free plan. Using the [Vercel CLI](https://vercel.com/docs/cli), from the project folder:
+
+```bash
+vercel link
+vercel integration add tursocloud --meta region=bom1 --billing-plan starter -e production
+vercel deploy --prod
+```
+
+The second command creates the database and adds `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the project. The tables are created on the first request. The server runs in Mumbai (`bom1`); to move it, change `regions` in `vercel.json` and choose a database region close to it.
+
+To host it elsewhere, run `npm start` behind HTTPS with `COOKIE_SECURE=1`, on a machine that keeps its disk between restarts.
 
 ## Photo calorie estimates
 
@@ -128,7 +159,7 @@ All calorie figures are estimates. Sovereign is not a medical device and does no
 flowchart LR
   subgraph Web
     A[React interface] --> B[Express API]
-    B --> C[(SQLite)]
+    B --> C[(SQLite or Turso)]
   end
   subgraph Android
     D[React interface] --> E[On-phone engine]
@@ -142,11 +173,13 @@ flowchart LR
 | Part | Tools |
 | --- | --- |
 | Interface | React 19, Vite, Motion, Lucide icons |
-| Server | Node.js, Express 5, built-in SQLite, Zod |
+| Server | Node.js, Express 5, libSQL client (SQLite and Turso), Zod |
+| Hosting | Vercel, Turso |
 | Android | Capacitor 7, Kotlin, Android SDK 35 |
 | Photo estimates | Anthropic TypeScript SDK |
 
 ```text
+├── api/             entry point for Vercel
 ├── server/          Express API, accounts, storage, photo analysis
 ├── shared/          exercises and goal rules used by server and interface
 ├── src/             web interface
@@ -170,6 +203,7 @@ For the Android app, see [`android-app/README.md`](android-app/README.md). To ma
 
 ## Privacy and security
 
+- On the live site, your email address, profile and diary are stored in the project's Turso database, which the site's owner can access. To keep them to yourself, run your own copy or use the Android app.
 - No analytics, ads or trackers in either app.
 - Web passwords are salted and hashed with scrypt. Sessions use HTTP-only cookies, and only a hash of each session token is stored.
 - Sign-in and photo requests are rate limited.
@@ -180,6 +214,7 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 
 ## Known limits
 
+- The web app has no password reset and does not check that an email address is yours.
 - The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones still needs testing.
 - Photo estimates in the Android app have been tested only with a stand-in reply.
 - Some phones stop background apps to save battery, which can pause step counting. The installation guide explains the setting to change.

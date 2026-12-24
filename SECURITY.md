@@ -12,4 +12,5 @@ Only the latest release receives fixes.
 
 - By default the web app accepts connections from your own computer only.
 - With `HOST=0.0.0.0` the connection is not encrypted. Use it only on a network you trust.
-- On the internet, serve it over HTTPS and set `COOKIE_SECURE=1`.
+- On the internet, serve it over HTTPS and set `COOKIE_SECURE=1`. On Vercel this is automatic.
+- Keep `TURSO_AUTH_TOKEN` in the host's settings, never in the repository. It gives full access to the database.

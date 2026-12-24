@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Released the project under the MIT License
+- Put the web app online at https://sovereign-fitness.vercel.app
+- The web server can now use a hosted Turso database as well as a local SQLite file. Existing local databases keep working.
+- Sign-in and photo limits are kept in the database, so they also hold across several copies of the server
 
 ## 1.0.0 - 2026-12-23
 
