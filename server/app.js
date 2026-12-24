@@ -59,9 +59,12 @@ const Photo = z.object({
   note: z.string().trim().max(200).default(''),
 });
 
+const SAVE_WEIGHT = 'INSERT INTO weights VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET kg = excluded.kg';
+
 export function createApp(db, { analyze = analyzeMeal } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  if (process.env.VERCEL) app.set('trust proxy', true); // Vercel overwrites X-Forwarded-For, so callers cannot fake it.
   app.use((_req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });
     next();
@@ -70,8 +73,8 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
   app.use(express.json({ limit: '100kb' }));
 
   const auth = requireUser(db);
-  const authLimit = limiter(20, 10 * 60_000, (r) => r.ip);
-  const photoLimit = limiter(40, 60 * 60_000, (r) => r.user.id);
+  const authLimit = limiter(db, 'auth', 20, 10 * 60_000, (r) => r.ip);
+  const photoLimit = limiter(db, 'photo', 40, 60 * 60_000, (r) => r.user.id);
 
   const publicUser = ({ pass, created_at, ...u }) => ({
     ...u, onboarded: !!u.onboarded, training_days: JSON.parse(u.training_days), favorites: JSON.parse(u.favorites),
@@ -80,17 +83,22 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
     steps_goal: u.steps_goal, water_goal: u.water_goal, calorie_goal: u.calorie_goal,
     workout_goal: JSON.parse(u.training_days).includes(weekday(date)) ? u.workout_goal : 0,
   });
-  const ensureDay = (u, date) => {
+  const newDay = (u, date) => {
     const g = goalsFor(u, date);
-    db.prepare(`INSERT INTO days (user_id, date, steps_goal, workout_goal, water_goal, calorie_goal)
-      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`).run(u.id, date, g.steps_goal, g.workout_goal, g.water_goal, g.calorie_goal);
+    return [`INSERT INTO days (user_id, date, steps_goal, workout_goal, water_goal, calorie_goal)
+      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, u.id, date, g.steps_goal, g.workout_goal, g.water_goal, g.calorie_goal];
   };
 
-  function readDay(u, date) {
-    const row = db.prepare('SELECT * FROM days WHERE user_id = ? AND date = ?').get(u.id, date)
-      ?? { steps: 0, water: 0, ...goalsFor(u, date) };
-    const workouts = db.prepare('SELECT id, type, minutes, detail, kcal FROM workouts WHERE user_id = ? AND date = ? ORDER BY id').all(u.id, date);
-    const foods = db.prepare('SELECT id, meal, name, portion, kcal, protein, carbs, fat, source FROM foods WHERE user_id = ? AND date = ? ORDER BY id').all(u.id, date);
+  /** Runs any `writes`, then reads the day back in the same transaction. */
+  async function readDay(u, date, writes = []) {
+    const results = await db.batch([
+      ...writes,
+      ['SELECT * FROM days WHERE user_id = ? AND date = ?', u.id, date],
+      ['SELECT id, type, minutes, detail, kcal FROM workouts WHERE user_id = ? AND date = ? ORDER BY id', u.id, date],
+      ['SELECT id, meal, name, portion, kcal, protein, carbs, fat, source FROM foods WHERE user_id = ? AND date = ? ORDER BY id', u.id, date],
+    ]);
+    const [[saved], workouts, foods] = results.slice(writes.length);
+    const row = saved ?? { steps: 0, water: 0, ...goalsFor(u, date) };
     const sum = (k) => Math.round(foods.reduce((n, f) => n + f[k], 0));
     const totals = { kcal: sum('kcal'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
     const { steps, water, steps_goal, workout_goal, water_goal, calorie_goal } = row;
@@ -109,43 +117,45 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
   app.post('/api/auth/register', authLimit, route(async (req, res) => {
     const b = parse(Register, req.body);
     const pass = await hashPassword(b.password);
-    if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(b.email)) throw fail(409, 'An account with this email already exists. Sign in instead.');
-    const { lastInsertRowid } = db.prepare('INSERT INTO users (email, name, pass) VALUES (?, ?, ?)').run(b.email, b.name, pass);
-    startSession(db, res, lastInsertRowid);
-    return publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(lastInsertRowid));
+    const u = await db.get('INSERT INTO users (email, name, pass) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING *', b.email, b.name, pass);
+    if (!u) throw fail(409, 'An account with this email already exists. Sign in instead.');
+    await startSession(db, res, u.id);
+    return publicUser(u);
   }));
   app.post('/api/auth/login', authLimit, route(async (req, res) => {
     const b = parse(Login, req.body);
-    const u = db.prepare('SELECT * FROM users WHERE email = ?').get(b.email);
+    const u = await db.get('SELECT * FROM users WHERE email = ?', b.email);
     if (!(await checkPassword(b.password, u?.pass))) throw fail(401, 'That email and password do not match.');
-    startSession(db, res, u.id);
+    await startSession(db, res, u.id);
     return publicUser(u);
   }));
-  app.post('/api/auth/logout', route((req, res) => { endSession(db, req, res); }));
+  app.post('/api/auth/logout', route(async (req, res) => { await endSession(db, req, res); }));
 
   app.use('/api', auth);
   app.get('/api/me', route((req) => publicUser(req.user)));
-  app.put('/api/profile', route((req) => {
+  app.put('/api/profile', route(async (req) => {
     const b = parse(Profile, req.body);
     const id = req.user.id;
     const days = JSON.stringify([...new Set(b.training_days)].sort());
-    db.prepare(`UPDATE users SET name=?, sex=?, age=?, height_cm=?, weight_kg=?, aim=?, steps_goal=?, workout_goal=?,
-      water_goal=?, calorie_goal=?, training_days=?, favorites=?, onboarded=1 WHERE id=?`)
-      .run(b.name, b.sex, b.age, b.height_cm, b.weight_kg, b.aim, b.steps_goal, b.workout_goal, b.water_goal, b.calorie_goal, days, JSON.stringify(b.favorites), id);
-    const u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    const u = await db.get(`UPDATE users SET name=?, sex=?, age=?, height_cm=?, weight_kg=?, aim=?, steps_goal=?, workout_goal=?,
+      water_goal=?, calorie_goal=?, training_days=?, favorites=?, onboarded=1 WHERE id=? RETURNING *`,
+    b.name, b.sex, b.age, b.height_cm, b.weight_kg, b.aim, b.steps_goal, b.workout_goal, b.water_goal, b.calorie_goal, days, JSON.stringify(b.favorites), id);
     const g = goalsFor(u, b.today);
-    db.prepare('UPDATE days SET steps_goal=?, workout_goal=?, water_goal=?, calorie_goal=? WHERE user_id=? AND date=?')
-      .run(g.steps_goal, g.workout_goal, g.water_goal, g.calorie_goal, id, b.today);
-    if (!req.user.onboarded || req.user.weight_kg !== b.weight_kg) {
-      db.prepare('INSERT INTO weights VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET kg = excluded.kg').run(id, b.today, b.weight_kg);
-    }
+    const writes = [['UPDATE days SET steps_goal=?, workout_goal=?, water_goal=?, calorie_goal=? WHERE user_id=? AND date=?',
+      g.steps_goal, g.workout_goal, g.water_goal, g.calorie_goal, id, b.today]];
+    if (!req.user.onboarded || req.user.weight_kg !== b.weight_kg) writes.push([SAVE_WEIGHT, id, b.today, b.weight_kg]);
+    await db.batch(writes);
     return publicUser(u);
   }));
   app.delete('/api/account', authLimit, route(async (req, res) => {
     const { password } = parse(z.object({ password: z.string().max(200) }), req.body);
     if (!(await checkPassword(password, req.user.pass))) throw fail(403, 'That password is not right.');
-    endSession(db, req, res);
-    db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+    await endSession(db, req, res);
+    // Named one by one, because a hosted database may not apply ON DELETE CASCADE.
+    await db.batch([
+      ...['sessions', 'days', 'workouts', 'foods', 'weights'].map((t) => [`DELETE FROM ${t} WHERE user_id = ?`, req.user.id]),
+      ['DELETE FROM users WHERE id = ?', req.user.id],
+    ]);
   }));
 
   // ---- Daily log
@@ -153,31 +163,34 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
   const counter = (column, max) => route((req) => {
     const date = parse(DateStr, req.params.date);
     const { delta } = parse(z.object({ delta: z.number().int().min(-max).max(max) }), req.body);
-    ensureDay(req.user, date);
-    db.prepare(`UPDATE days SET ${column} = MIN(${max}, MAX(0, ${column} + ?)) WHERE user_id = ? AND date = ?`).run(delta, req.user.id, date);
-    return readDay(req.user, date);
+    return readDay(req.user, date, [
+      newDay(req.user, date),
+      [`UPDATE days SET ${column} = MIN(${max}, MAX(0, ${column} + ?)) WHERE user_id = ? AND date = ?`, delta, req.user.id, date],
+    ]);
   });
   app.post('/api/day/:date/steps', counter('steps', 100000));
   app.post('/api/day/:date/water', counter('water', 40));
   app.post('/api/day/:date/workouts', route((req) => {
     const date = parse(DateStr, req.params.date);
     const b = parse(Workout, req.body);
-    ensureDay(req.user, date);
-    db.prepare('INSERT INTO workouts (user_id, date, type, minutes, detail, kcal) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(req.user.id, date, b.type, b.minutes, b.detail, burnKcal(findWorkout(b.type).met, req.user.weight_kg ?? 70, b.minutes));
-    return readDay(req.user, date);
+    return readDay(req.user, date, [
+      newDay(req.user, date),
+      ['INSERT INTO workouts (user_id, date, type, minutes, detail, kcal) VALUES (?, ?, ?, ?, ?, ?)',
+        req.user.id, date, b.type, b.minutes, b.detail, burnKcal(findWorkout(b.type).met, req.user.weight_kg ?? 70, b.minutes)],
+    ]);
   }));
   app.post('/api/day/:date/foods', route((req) => {
     const date = parse(DateStr, req.params.date);
     const b = parse(Foods, req.body);
-    ensureDay(req.user, date);
-    const add = db.prepare('INSERT INTO foods (user_id, date, meal, name, portion, kcal, protein, carbs, fat, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    for (const f of b.items) add.run(req.user.id, date, b.meal, f.name, f.portion, f.kcal, f.protein, f.carbs, f.fat, b.source);
-    return readDay(req.user, date);
+    const add = 'INSERT INTO foods (user_id, date, meal, name, portion, kcal, protein, carbs, fat, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    return readDay(req.user, date, [
+      newDay(req.user, date),
+      ...b.items.map((f) => [add, req.user.id, date, b.meal, f.name, f.portion, f.kcal, f.protein, f.carbs, f.fat, b.source]),
+    ]);
   }));
   for (const table of ['workouts', 'foods']) {
-    app.delete(`/api/${table}/:id`, route((req) => {
-      const row = db.prepare(`DELETE FROM ${table} WHERE id = ? AND user_id = ? RETURNING date`).get(Number(req.params.id) || 0, req.user.id);
+    app.delete(`/api/${table}/:id`, route(async (req) => {
+      const row = await db.get(`DELETE FROM ${table} WHERE id = ? AND user_id = ? RETURNING date`, Number(req.params.id) || 0, req.user.id);
       if (!row) throw fail(404, 'That entry is already gone.');
       return readDay(req.user, row.date);
     }));
@@ -188,19 +201,22 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
   app.post('/api/food/analyze', photoLimit, route((req) => analyze(parse(Photo, req.body))));
 
   // ---- Progress
-  app.post('/api/weight', route((req) => {
+  app.post('/api/weight', route(async (req) => {
     const b = parse(z.object({ date: DateStr, kg: z.number().min(25, 'Weight must be 25 kg or more.').max(350) }), req.body);
-    db.prepare('INSERT INTO weights VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET kg = excluded.kg').run(req.user.id, b.date, b.kg);
-    db.prepare('UPDATE users SET weight_kg = (SELECT kg FROM weights WHERE user_id = ?1 ORDER BY date DESC LIMIT 1) WHERE id = ?1').run(req.user.id);
+    await db.batch([
+      [SAVE_WEIGHT, req.user.id, b.date, b.kg],
+      ['UPDATE users SET weight_kg = (SELECT kg FROM weights WHERE user_id = users.id ORDER BY date DESC LIMIT 1) WHERE id = ?', req.user.id],
+    ]);
   }));
-  app.get('/api/stats', route((req) => {
+  app.get('/api/stats', route(async (req) => {
     const to = parse(DateStr, req.query.to);
     const u = req.user;
-    const rows = db.prepare(`SELECT d.*,
+    const [rows, weights] = await db.batch([[`SELECT d.*,
         (SELECT COUNT(*) FROM workouts w WHERE w.user_id = d.user_id AND w.date = d.date) AS workouts,
         (SELECT COALESCE(SUM(minutes), 0) FROM workouts w WHERE w.user_id = d.user_id AND w.date = d.date) AS minutes,
         (SELECT COALESCE(SUM(kcal), 0) FROM foods f WHERE f.user_id = d.user_id AND f.date = d.date) AS kcal
-      FROM days d WHERE d.user_id = ? AND d.date <= ? ORDER BY d.date`).all(u.id, to);
+      FROM days d WHERE d.user_id = ? AND d.date <= ? ORDER BY d.date`, u.id, to],
+    ['SELECT date, kg FROM weights WHERE user_id = ? AND date <= ? ORDER BY date DESC LIMIT 60', u.id, to]]);
     const kept = new Set();
     const byDate = new Map(rows.map((r) => {
       const p = progressOf(r);
@@ -230,7 +246,7 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
     const badge = (id, name, how, value, target) => ({ id, name, how, value: Math.min(value, target), target, earned: value >= target });
     return {
       streak, best, totals, series,
-      weights: db.prepare('SELECT date, kg FROM weights WHERE user_id = ? AND date <= ? ORDER BY date DESC LIMIT 60').all(u.id, to).reverse(),
+      weights: weights.reverse(),
       badges: [
         badge('first', 'First rite', 'Log your first workout', totals.workouts, 1),
         badge('march', 'Long march', 'Walk 10,000 steps in one day', topSteps, 10000),
@@ -243,11 +259,13 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
       ],
     };
   }));
-  app.get('/api/export', route((req, res) => {
-    const all = (t) => db.prepare(`SELECT * FROM ${t} WHERE user_id = ? ORDER BY date`).all(req.user.id).map(({ user_id, ...r }) => r);
+  app.get('/api/export', route(async (req, res) => {
+    const [days, workouts, foods, weights] = (await db.batch(['days', 'workouts', 'foods', 'weights']
+      .map((t) => [`SELECT * FROM ${t} WHERE user_id = ? ORDER BY date`, req.user.id])))
+      .map((rows) => rows.map(({ user_id, ...r }) => r));
     res.set('Content-Disposition', 'attachment; filename="sovereign-export.json"');
     const { id, ...profile } = publicUser(req.user);
-    return { profile, days: all('days'), workouts: all('workouts'), foods: all('foods'), weights: all('weights') };
+    return { profile, days, workouts, foods, weights };
   }));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));

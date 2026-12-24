@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from './app.js';
 import { openDb } from './db.js';
+import { limiter } from './auth.js';
 import { FoodAIError } from './food-ai.js';
 
 let server; let base;
@@ -11,7 +12,7 @@ const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const profile = { name: 'Test', sex: 'male', age: 30, height_cm: 180, weight_kg: 80, aim: 'maintain', steps_goal: 5000, workout_goal: 1, water_goal: 2, calorie_goal: 2000, training_days: ALL_DAYS, favorites: ['squat'], today };
 
 before(async () => {
-  const app = createApp(openDb(':memory:'), {
+  const app = createApp(await openDb(':memory:'), {
     analyze: async ({ note }) => { if (note === 'nokey') throw new FoodAIError('not_configured', 'no key', 503); return { is_food: true, items: [] }; },
   });
   server = app.listen(0); await new Promise((r) => server.once('listening', r));
@@ -99,4 +100,31 @@ test('photo estimate reports a missing key clearly; account deletion works', asy
   assert.equal((await c('DELETE', '/account', { password: 'wrong' })).status, 403);
   assert.equal((await c('DELETE', '/account', { password: 'example-pass' })).status, 200);
   assert.equal((await c('GET', '/me')).status, 401);
+});
+
+test('deleting an account removes its records; export and weight work', async () => {
+  const c = await signedUp('h@example.com');
+  await c('POST', `/day/${today}/steps`, { delta: 100 });
+  assert.equal((await c('POST', '/weight', { date: today, kg: 77.5 })).status, 200);
+  assert.equal((await c('GET', '/me')).body.weight_kg, 77.5);
+  const { body } = await c('GET', '/export');
+  assert.equal(body.days[0].steps, 100); assert.equal(body.weights[0].kg, 77.5);
+  assert.equal('user_id' in body.days[0], false);
+  assert.equal((await c('DELETE', '/account', { password: 'example-pass' })).status, 200);
+  const again = await signedUp('h@example.com');
+  assert.equal((await again('GET', `/day/${today}`)).body.steps, 0);
+});
+
+test('repeated sign-in attempts are limited, and the limit expires', async () => {
+  const db = await openDb(':memory:');
+  let allowed = 0; let status = 200;
+  const res = { status: (s) => { status = s; return { json() {} }; } };
+  const hit = (limit) => limit({}, res, () => { allowed++; });
+  const limit = limiter(db, 'test', 2, 60_000, () => 'someone');
+  await hit(limit); await hit(limit); await hit(limit);
+  assert.equal(allowed, 2); assert.equal(status, 429);
+  await db.run('UPDATE limits SET until = 0');
+  await hit(limit);
+  assert.equal(allowed, 3);
+  db.close();
 });

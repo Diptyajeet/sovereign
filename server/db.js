@@ -1,13 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import path from 'node:path';
-
-export function openDb(file) {
-  if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
-  const db = new DatabaseSync(file);
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
+const SCHEMA = `
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY,
       email TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -61,6 +52,28 @@ export function openDb(file) {
       date TEXT NOT NULL, kg REAL NOT NULL,
       PRIMARY KEY (user_id, date)
     );
-  `);
-  return db;
+    CREATE TABLE IF NOT EXISTS limits (
+      key TEXT PRIMARY KEY,
+      n INTEGER NOT NULL,
+      until INTEGER NOT NULL
+    );
+`;
+
+/** Opens a local SQLite file (`file:` URL or `:memory:`) or a hosted Turso database (`libsql:` URL). */
+export async function openDb(url, authToken) {
+  const local = url === ':memory:' || url.startsWith('file:');
+  const { createClient } = await (local ? import('@libsql/client') : import('@libsql/client/web'));
+  const client = createClient({ url, authToken });
+  await client.executeMultiple(local ? `PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; ${SCHEMA}` : SCHEMA);
+
+  const rowsOf = (r) => r.rows.map((row) => Object.fromEntries(r.columns.map((c, i) => [c, row[i]])));
+  const all = async (sql, ...args) => rowsOf(await client.execute({ sql, args }));
+  return {
+    all,
+    get: async (sql, ...args) => (await all(sql, ...args))[0],
+    run: async (sql, ...args) => { await client.execute({ sql, args }); },
+    /** Runs `[sql, ...args]` statements in one transaction and one round trip. */
+    batch: async (statements) => (await client.batch(statements.map(([sql, ...args]) => ({ sql, args })), 'write')).map(rowsOf),
+    close: () => client.close(),
+  };
 }
