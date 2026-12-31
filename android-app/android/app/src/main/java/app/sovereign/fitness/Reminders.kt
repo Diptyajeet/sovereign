@@ -17,7 +17,7 @@ import java.time.ZonedDateTime
 /** Reminder notifications. One alarm is set at a time, for the next one. Android may deliver it a little late. */
 object Reminders {
     private const val CHANNEL = "reminders"
-    private const val PLANNED = "planned"
+    const val PLANNED = "planned"
     private val NOTES = mapOf("water" to 10, "meal" to 11, "workout" to 12)
 
     fun allowed(c: Context): Boolean {
@@ -27,16 +27,21 @@ object Reminders {
     /** Safe to call at any time. Replaces the alarm that was set before. */
     fun schedule(c: Context) {
         val alarms = c.getSystemService(AlarmManager::class.java)
-        val next = ReminderPlan.next(StepStore.get(c).reminders, ZonedDateTime.now()) ?: return alarms.cancel(alarm(c, 0))
-        val at = next.toInstant().toEpochMilli()
+        val at = ReminderPlan.next(StepStore.get(c).reminders, ZonedDateTime.now())?.toInstant()?.toEpochMilli()
+        // Alarms do not survive a restart, so the time is also written down.
+        prefs(c).edit().apply { if (at == null) remove(PLANNED) else putLong(PLANNED, at) }.apply()
+        if (at == null) return alarms.cancel(alarm(c, 0))
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, at))
     }
+    private fun prefs(c: Context) = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+    /** After a restart or an update: shows what came due in between, then sets the next alarm. */
+    fun resume(c: Context) { try { prefs(c).getLong(PLANNED, 0).let { if (it > 0) fire(c, it) } } finally { schedule(c) } }
     private fun alarm(c: Context, at: Long) =
         PendingIntent.getBroadcast(c, 1, Intent(c, ReminderReceiver::class.java).putExtra(PLANNED, at), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    fun fire(c: Context, intent: Intent) {
+    fun fire(c: Context, at: Long) {
         val zone = ZoneId.systemDefault(); val now = ZonedDateTime.now(zone); val store = StepStore.get(c)
-        val planned = Instant.ofEpochMilli(intent.getLongExtra(PLANNED, now.toInstant().toEpochMilli())).atZone(zone)
+        val planned = Instant.ofEpochMilli(at).atZone(zone)
         val today = store.day
         for (kind in ReminderPlan.due(store.reminders, planned, now)) {
             if (kind == "water" && today.waterGoal > 0 && today.water >= today.waterGoal) continue
@@ -62,5 +67,5 @@ object Reminders {
 }
 
 class ReminderReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) { try { Reminders.fire(context, intent) } finally { Reminders.schedule(context) } }
+    override fun onReceive(context: Context, intent: Intent) { try { Reminders.fire(context, intent.getLongExtra(Reminders.PLANNED, System.currentTimeMillis())) } finally { Reminders.schedule(context) } }
 }

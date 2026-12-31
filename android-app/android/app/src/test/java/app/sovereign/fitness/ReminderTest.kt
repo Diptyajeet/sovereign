@@ -34,6 +34,7 @@ class ReminderTest {
         assertEquals(listOf("water"), ReminderPlan.due(close, at("2027-01-01T09:00"), at("2027-01-01T09:30")))
         assertEquals(listOf("water"), ReminderPlan.due(listOf(Reminder("water", 1435, every)), at("2027-01-01T23:55"), at("2027-01-02T00:10")))
     }
+    @Test fun nothingIsDueBeforeItsTime() = assertEquals(listOf<String>(), ReminderPlan.due(all, at("2027-01-01T11:00"), at("2027-01-01T10:59")))
     @Test fun clockChangesDoNotStopIt() {
         // 02:30 does not exist in Berlin on 28 March 2027. The reminder comes an hour later instead.
         val r = listOf(Reminder("water", 150, every))
