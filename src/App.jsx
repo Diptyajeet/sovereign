@@ -4,6 +4,7 @@ import { ChartColumn, Dumbbell, Sun, Trophy, Utensils } from 'lucide-react';
 import { api, todayStr, plural } from './lib.js';
 import { GoldLeaf, Toasts } from './ui.jsx';
 import Auth from './Auth.jsx';
+import { arrival } from './SignIn.jsx';
 import { Onboarding, Settings } from './Goals.jsx';
 import Today from './Today.jsx';
 import Workouts from './Workouts.jsx';
@@ -20,6 +21,8 @@ const loadWalk = () => { try { return JSON.parse(localStorage.getItem('walk')); 
 
 export default function App() {
   const [user, setUser] = useState(undefined);
+  const [options, setOptions] = useState(null);
+  const [resetToken, setResetToken] = useState(arrival.resetToken);
   const [bootError, setBootError] = useState('');
   const [page, setPage] = useState(readHash);
   const [date, setDate] = useState(todayStr);
@@ -40,8 +43,11 @@ export default function App() {
   const reset = () => { setUser(null); setDay(null); setStats(null); setSheet(null); setDate(todayStr()); setWalk(null); location.hash = ''; };
   const failed = useCallback((e) => { if (e.status === 401) reset(); else toast(e.message, 'bad'); }, [toast]);
 
-  const boot = () => { setBootError(''); api('GET', '/me').then(setUser).catch((e) => (e.status === 401 ? setUser(null) : setBootError(e.message))); };
+  const boot = () => { setBootError(''); api('GET', '/auth/options').then(setOptions).catch(() => setOptions({})); api('GET', '/me').then(setUser).catch((e) => (e.status === 401 ? setUser(null) : setBootError(e.message))); };
   useEffect(boot, []);
+  // People who have signed in here before get the sign-in form first, not sign-up.
+  useEffect(() => { if (user) { try { localStorage.setItem('been-here', '1'); } catch { /* Private browsing. */ } } }, [user]);
+  useEffect(() => { if (user && arrival.notice) { toast(arrival.notice, 'bad'); arrival.notice = undefined; } }, [user, toast]);
   useEffect(() => { const f = () => { setPage(readHash()); window.scrollTo(0, 0); }; window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   useEffect(() => { if (walk) localStorage.setItem('walk', JSON.stringify(walk)); else localStorage.removeItem('walk'); }, [walk]);
 
@@ -81,14 +87,14 @@ export default function App() {
     } catch (e) { failed(e); return false; }
   }, [toast, failed]);
 
-  if (user === undefined) return <div className="boot">{bootError ? <><p>{bootError}</p><button className="btn gold" onClick={boot}>Try again</button></> : <span className="boot-mark" role="status" aria-label="Loading" />}</div>;
-  if (!user) return <><Auth onDone={setUser} /><Toasts items={toasts} /></>;
+  if (user === undefined || (!options && (!user || resetToken))) return <div className="boot">{bootError ? <><p>{bootError}</p><button className="btn gold" onClick={boot}>Try again</button></> : <span className="boot-mark" role="status" aria-label="Loading" />}</div>;
+  if (!user || resetToken) return <><Auth options={options} resetToken={resetToken} onDone={(u) => { setResetToken(undefined); setUser(u); }} /><Toasts items={toasts} /></>;
   if (!user.onboarded) return <><Onboarding user={user} onDone={setUser} onSignOut={() => api('POST', '/auth/logout').then(reset, failed)} /><Toasts items={toasts} /></>;
   if (!day) return <div className="boot"><span className="boot-mark" role="status" aria-label="Loading" /></div>;
 
   const log = (kind, body, message) => change('POST', `/day/${date}/${kind}`, body, message);
   const ctx = {
-    user, setUser, day, date, setDate, stats, toast, failed, change, log, walk, setWalk,
+    user, setUser, options, day, date, setDate, stats, toast, failed, change, log, walk, setWalk,
     open: setSheet, play: setPlayer, signOut: () => api('POST', '/auth/logout').then(reset, failed), reset,
     addSteps: (n) => log('steps', { delta: n }, `${n > 0 ? 'Added' : 'Removed'} ${plural(Math.abs(n), 'step')}`),
     addWater: (n) => log('water', { delta: n }),

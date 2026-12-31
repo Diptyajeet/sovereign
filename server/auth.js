@@ -2,10 +2,11 @@ import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const derive = promisify(scrypt);
-const MONTH = 30 * 24 * 3600 * 1000;
+const DAY = 24 * 3600 * 1000;
+const MONTH = 30 * DAY;
 const COOKIE = 'sovereign_session';
 // Only a hash of the token is stored, so a leaked database cannot be used to sign in.
-const digest = (t) => createHash('sha256').update(t).digest('hex');
+export const digest = (t) => createHash('sha256').update(t).digest('hex');
 
 export async function hashPassword(pw) {
   const salt = randomBytes(16);
@@ -14,7 +15,7 @@ export async function hashPassword(pw) {
 
 export async function checkPassword(pw, stored) {
   // Do the same work for unknown accounts so timing does not reveal which emails exist.
-  const [salt, key] = (stored ?? `${'0'.repeat(32)}:${'0'.repeat(128)}`).split(':');
+  const [salt, key] = (stored || `${'0'.repeat(32)}:${'0'.repeat(128)}`).split(':');
   const actual = await derive(pw, Buffer.from(salt, 'hex'), 64);
   return timingSafeEqual(actual, Buffer.from(key, 'hex')) && Boolean(stored);
 }
@@ -29,9 +30,10 @@ export async function startSession(db, res, userId) {
     ['DELETE FROM limits WHERE until < ?', now],
     ['INSERT INTO sessions VALUES (?, ?, ?)', digest(token), userId, now + MONTH],
   ]);
-  res.cookie(COOKIE, token, { ...cookieOptions(), maxAge: MONTH });
+  setCookie(res, token);
 }
 
+const setCookie = (res, token) => res.cookie(COOKIE, token, { ...cookieOptions(), maxAge: MONTH });
 const readToken = (req) => req.headers.cookie?.match(new RegExp(`(?:^|; )${COOKIE}=([a-f0-9]{64})`))?.[1];
 
 export async function endSession(db, req, res) {
@@ -40,12 +42,22 @@ export async function endSession(db, req, res) {
   res.clearCookie(COOKIE, cookieOptions());
 }
 
+export async function findUser(db, req) {
+  const token = readToken(req);
+  return token && db.get('SELECT u.*, s.expires AS session_expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?', digest(token), Date.now());
+}
+
 export function requireUser(db) {
-  const find = 'SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?';
   return async (req, res, next) => {
-    const token = readToken(req);
-    const user = token && await db.get(find, digest(token), Date.now());
-    if (!user) return res.status(401).json({ error: 'Please sign in.' });
+    const found = await findUser(db, req);
+    if (!found) return res.status(401).json({ error: 'Please sign in.' });
+    const { session_expires: expires, ...user } = found;
+    // Each day of use restarts the 30 days, so people who keep coming back stay signed in.
+    if (expires < Date.now() + MONTH - DAY) {
+      const token = readToken(req);
+      await db.run('UPDATE sessions SET expires = ? WHERE token = ?', Date.now() + MONTH, digest(token));
+      setCookie(res, token);
+    }
     req.user = user;
     next();
   };

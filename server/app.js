@@ -1,6 +1,7 @@
 import express from 'express';
 import { z } from 'zod';
 import { hashPassword, checkPassword, startSession, endSession, requireUser, limiter } from './auth.js';
+import { signIn } from './signin.js';
 import { analyzeMeal, FoodAIError } from './food-ai.js';
 import { searchFoods } from './foods.js';
 import { ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
@@ -61,7 +62,7 @@ const Photo = z.object({
 
 const SAVE_WEIGHT = 'INSERT INTO weights VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET kg = excluded.kg';
 
-export function createApp(db, { analyze = analyzeMeal } = {}) {
+export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.VERCEL) app.set('trust proxy', true); // Vercel overwrites X-Forwarded-For, so callers cannot fake it.
@@ -77,7 +78,7 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
   const photoLimit = limiter(db, 'photo', 40, 60 * 60_000, (r) => r.user.id);
 
   const publicUser = ({ pass, created_at, ...u }) => ({
-    ...u, onboarded: !!u.onboarded, training_days: JSON.parse(u.training_days), favorites: JSON.parse(u.favorites),
+    ...u, has_password: !!pass, onboarded: !!u.onboarded, training_days: JSON.parse(u.training_days), favorites: JSON.parse(u.favorites),
   });
   const goalsFor = (u, date) => ({
     steps_goal: u.steps_goal, water_goal: u.water_goal, calorie_goal: u.calorie_goal,
@@ -131,7 +132,10 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
   }));
   app.post('/api/auth/logout', route(async (req, res) => { await endSession(db, req, res); }));
 
-  app.use('/api', auth);
+  const { open, account } = signIn(db, { route, fail, publicUser, authLimit, ...services });
+  app.use('/api/auth', open);
+
+  app.use('/api', auth, account);
   app.get('/api/me', route((req) => publicUser(req.user)));
   app.put('/api/profile', route(async (req) => {
     const b = parse(Profile, req.body);
@@ -148,12 +152,14 @@ export function createApp(db, { analyze = analyzeMeal } = {}) {
     return publicUser(u);
   }));
   app.delete('/api/account', authLimit, route(async (req, res) => {
-    const { password } = parse(z.object({ password: z.string().max(200) }), req.body);
-    if (!(await checkPassword(password, req.user.pass))) throw fail(403, 'That password is not right.');
+    // Accounts made with Google or Apple have no password, so they confirm with their email address.
+    const b = parse(z.object({ password: z.string().max(200).default(''), email: z.string().max(200).default('') }), req.body);
+    if (req.user.pass && !(await checkPassword(b.password, req.user.pass))) throw fail(403, 'That password is not right.');
+    if (!req.user.pass && b.email.trim().toLowerCase() !== req.user.email.toLowerCase()) throw fail(403, 'That email address does not match this account.');
     await endSession(db, req, res);
     // Named one by one, because a hosted database may not apply ON DELETE CASCADE.
     await db.batch([
-      ...['sessions', 'days', 'workouts', 'foods', 'weights'].map((t) => [`DELETE FROM ${t} WHERE user_id = ?`, req.user.id]),
+      ...['sessions', 'tokens', 'passkeys', 'identities', 'days', 'workouts', 'foods', 'weights'].map((t) => [`DELETE FROM ${t} WHERE user_id = ?`, req.user.id]),
       ['DELETE FROM users WHERE id = ?', req.user.id],
     ]);
   }));
