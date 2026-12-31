@@ -1,0 +1,13 @@
+@import '@fontsource/marcellus';
+@import '@fontsource-variable/jost';
+@import './styles.css';
+
+.policy { width: min(720px, 100%); margin: 0 auto; padding: 2rem 1.2rem 4rem; display: grid; gap: 1.4rem; justify-items: start; }
+.policy .brand { margin: 0; }
+.policy article { width: 100%; background: rgb(255 255 255 / .95); border: 1px solid var(--line); border-top: 7px solid var(--gold); border-radius: var(--r); box-shadow: var(--shadow); padding: 2rem clamp(1.2rem, 5vw, 2.4rem); }
+.policy article > * + * { margin-top: .8rem; }
+.policy article > .note { margin-top: .3rem; }
+.policy h2 { margin-top: 2rem !important; }
+.policy ul { display: grid; gap: .5rem; padding-left: 1.2rem; list-style: disc; }
+.policy li::marker { color: var(--gold); }
+.policy article a { color: var(--gold-ink); font-weight: 500; text-underline-offset: 3px; }

@@ -57,6 +57,25 @@ const SCHEMA = `
       n INTEGER NOT NULL,
       until INTEGER NOT NULL
     );
+    -- Ways to sign in. The provider 'email' means the person has proved they own that address.
+    CREATE TABLE IF NOT EXISTS identities (
+      provider TEXT NOT NULL, subject TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (provider, subject)
+    );
+    CREATE INDEX IF NOT EXISTS identities_user ON identities(user_id);
+    CREATE TABLE IF NOT EXISTS passkeys (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      public_key TEXT NOT NULL, counter INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys(user_id);
+    CREATE TABLE IF NOT EXISTS tokens (
+      hash TEXT PRIMARY KEY, kind TEXT NOT NULL,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      data TEXT NOT NULL, expires INTEGER NOT NULL
+    );
 `;
 
 /** Opens a local SQLite file (`file:` URL or `:memory:`) or a hosted Turso database (`libsql:` URL). */

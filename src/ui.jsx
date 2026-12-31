@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, animate, useReducedMotion } from 'motion/react';
-import { Minus, Plus, X } from 'lucide-react';
+import { Eye, EyeOff, Minus, Plus, X } from 'lucide-react';
 import { num } from './lib.js';
 
 let openLayers = 0;
@@ -89,8 +89,25 @@ export function Segmented({ label, options, value, onChange }) {
 }
 
 export function Field({ label, hint, ...props }) {
-  const id = useId();
+  const auto = useId();
+  const id = props.id ?? auto;
   return <div className="field"><label htmlFor={id}>{label}</label><input id={id} {...props} />{hint && <p>{hint}</p>}</div>;
+}
+
+/** Password box with a show button. `aside` sits beside the label. */
+export function PasswordField({ label, aside, ...props }) {
+  const auto = useId();
+  const id = props.id ?? auto;
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="field">
+      <div className="field-top"><label htmlFor={id}>{label}</label>{aside}</div>
+      <div className="password">
+        <input id={id} {...props} type={shown ? 'text' : 'password'} autoCapitalize="none" spellCheck={false} />
+        <button type="button" className="icon-btn" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={19} /> : <Eye size={19} />}</button>
+      </div>
+    </div>
+  );
 }
 
 export function Toasts({ items }) {

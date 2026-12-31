@@ -1,6 +1,6 @@
 {
   "name": "sovereign-fitness",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Daily fitness web app: goals, streaks, guided workouts and a food diary.",
   "author": "Diptyajeet Kar",
   "license": "MIT",
@@ -28,9 +28,12 @@
     "@fontsource-variable/jost": "^5.3.1",
     "@fontsource/marcellus": "^5.3.1",
     "@libsql/client": "^0.18.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "express": "^5.3.0",
     "lucide-react": "^1.95.0",
     "motion": "^15.0.3",
+    "nodemailer": "^11.4.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"

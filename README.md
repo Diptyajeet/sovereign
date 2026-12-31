@@ -3,7 +3,7 @@
   <h1>Sovereign</h1>
   <p><strong>A daily fitness app for the web and Android, set in white marble and gold.</strong></p>
   <p>Walk, train, drink and eat toward goals you set yourself. Each goal is a step up to the throne, and its gold edge fills as you go.</p>
-  <p><strong><a href="https://sovereign-fitness.vercel.app">Open the live site</a></strong> · <a href="https://github.com/Diptyajeet/sovereign/releases/latest">Download for Android</a></p>
+  <p><strong><a href="https://sovereign-fitness.vercel.app">Open the live site</a></strong> · <a href="https://github.com/Diptyajeet/sovereign/releases/tag/v1.0.0">Download for Android</a></p>
 </div>
 
 <p align="center">
@@ -30,6 +30,7 @@
 - [Install on Android](#install-on-android)
 - [Run the web app](#run-the-web-app)
 - [Deploy your own](#deploy-your-own)
+- [Sign-in options](#sign-in-options)
 - [Photo calorie estimates](#photo-calorie-estimates)
 - [How things are counted](#how-things-are-counted)
 - [How it is built](#how-it-is-built)
@@ -46,7 +47,8 @@ Create an account with an email address and password, and your diary is there on
 
 Before you sign up:
 
-- There is no password reset yet, so keep your password somewhere safe.
+- You stay signed in on the same browser for 30 days after your last visit.
+- Add a passkey in Settings to sign in with your fingerprint, face or device PIN.
 - Photo calorie estimates are switched off on the live site. Food search and manual entries work.
 - You can export your data or delete your account and its records at any time in Settings.
 
@@ -69,7 +71,7 @@ The leaderboard is a "coming soon" page. No ranking or sharing exists yet.
 | | Web app | Android app |
 | --- | --- | --- |
 | Location | repository root | [`android-app/`](android-app/) |
-| Account | email and password | none |
+| Account | email and password, passkey, Google or Apple | none |
 | Data | Turso database on the live site, or a SQLite file on your own computer | one file on the phone |
 | Steps | typed in, or estimated by a walk timer | counted by the phone, or typed in |
 | Works offline | needs its server | yes, except photo estimates |
@@ -81,7 +83,7 @@ The two apps do not sync with each other.
 
 Needs Android 8 or newer.
 
-1. Download `Sovereign.apk` from the [latest release](https://github.com/Diptyajeet/sovereign/releases/latest).
+1. Download `Sovereign.apk` from the [1.0.0 release](https://github.com/Diptyajeet/sovereign/releases/tag/v1.0.0).
 2. Follow the [installation guide](android-app/INSTALL.md).
 
 The app is not in the Play Store, so Android asks you to allow the install.
@@ -111,6 +113,7 @@ All settings are optional. Copy `.env.example` to `.env` to change them.
 | `PORT` | `4600` | Port the server listens on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to allow other devices on your network |
 | `COOKIE_SECURE` | off | Set to `1` when serving over HTTPS. Always on when hosted on Vercel. |
+| `APP_URL` | `http://localhost:4600` | Public address of the site. Needed for passkeys, Google, Apple and reset links anywhere but localhost. |
 | `DB_FILE` | `data/sovereign.db` | Location of the database |
 
 ### Open it from another device
@@ -130,6 +133,27 @@ vercel deploy --prod
 The second command creates the database and adds `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the project. The tables are created on the first request. The server runs in Mumbai (`bom1`); to move it, change `regions` in `vercel.json` and choose a database region close to it.
 
 To host it elsewhere, run `npm start` behind HTTPS with `COOKIE_SECURE=1`, on a machine that keeps its disk between restarts.
+
+## Sign-in options
+
+Email with a password works without any setup. Passkeys need only `APP_URL`. The other options stay hidden until their settings exist, so visitors never see a button that fails.
+
+| Option | Settings | Where they come from |
+| --- | --- | --- |
+| Password reset | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | a Gmail account with 2-Step Verification and an [app password](https://myaccount.google.com/apppasswords) |
+| Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | a "Web application" OAuth client in the [Google Cloud console](https://console.cloud.google.com/auth/clients) |
+| Apple | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | a Services ID and a Sign in with Apple key, which need a paid [Apple Developer](https://developer.apple.com/account) membership |
+
+Register these return addresses, using your own `APP_URL`:
+
+```text
+<APP_URL>/api/auth/google/callback
+<APP_URL>/api/auth/apple/callback
+```
+
+On Vercel, add each setting with `vercel env add <NAME> production`, then deploy again. Apple does not accept `localhost`. Passkeys belong to one domain, so they stop working if the site's address changes.
+
+If someone uses Google or Apple with an email that already has an account, the two are joined only when that person has proved they own the address, for example by resetting the password. Otherwise they sign in with the password first and connect it in Settings.
 
 ## Photo calorie estimates
 
@@ -176,6 +200,7 @@ flowchart LR
 | Server | Node.js, Express 5, libSQL client (SQLite and Turso), Zod |
 | Hosting | Vercel, Turso |
 | Android | Capacitor 7, Kotlin, Android SDK 35 |
+| Sign-in | SimpleWebAuthn (passkeys), OpenID Connect (Google, Apple), Nodemailer (reset emails) |
 | Photo estimates | Anthropic TypeScript SDK |
 
 ```text
@@ -204,9 +229,11 @@ For the Android app, see [`android-app/README.md`](android-app/README.md). To ma
 ## Privacy and security
 
 - On the live site, your email address, profile and diary are stored in the project's Turso database, which the site's owner can access. To keep them to yourself, run your own copy or use the Android app.
+- The live site's [privacy policy](https://sovereign-fitness.vercel.app/privacy.html) comes from `privacy.html`. If you host your own copy, change it to describe yours.
 - No analytics, ads or trackers in either app.
 - Web passwords are salted and hashed with scrypt. Sessions use HTTP-only cookies, and only a hash of each session token is stored.
-- Sign-in and photo requests are rate limited.
+- Reset links work once, expire after an hour and sign out every device. Only a hash of each link is stored.
+- Sign-in, reset and photo requests are rate limited.
 - The Android app has no account. Its data is left out of Google cloud backups.
 - The Claude key is never sent to the browser or included in the Android app.
 
@@ -214,7 +241,8 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 
 ## Known limits
 
-- The web app has no password reset and does not check that an email address is yours.
+- The web app does not check that an email address is yours when you sign up with a password.
+- Google sign-in has been tried with a real account on a local copy. Apple and Gmail sending have only been tested with stand-in replies.
 - The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones still needs testing.
 - Photo estimates in the Android app have been tested only with a stand-in reply.
 - Some phones stop background apps to save battery, which can pause step counting. The installation guide explains the setting to change.
