@@ -10,20 +10,22 @@ const NOTICES = {
   failed: 'That sign-in did not go through. Please try again.',
   unavailable: 'That sign-in option is not set up yet.',
   taken: 'That Google or Apple account is already connected to a different Sovereign account.',
+  paused: 'New accounts are paused right now. Existing accounts can still sign in.',
   'no-email': 'No email address was shared, so an account could not be made. Try again and allow email.',
   'link-first': 'You already have an account with this email. Sign in with your password, then connect Google or Apple in Settings.',
 };
 
-/** Reads what a reset link or provider left in the address, then clears it so it is not kept in history. */
+/** Reads what an email link or provider left in the address, then clears it so it is not kept in history. */
 function readArrival() {
-  const [, kind, value] = window.location.hash.match(/^#(reset|signin)=([\w-]+)$/) ?? [];
+  const [, kind, value] = window.location.hash.match(/^#(reset|verify|two-step|signin)=([\w-]+)$/) ?? [];
   if (!kind) return {};
   window.history.replaceState(null, '', window.location.pathname);
-  return kind === 'reset' ? { resetToken: value } : { notice: NOTICES[value] ?? NOTICES.failed };
+  const token = { reset: 'resetToken', verify: 'verifyToken', 'two-step': 'codeToken' }[kind];
+  return token ? { [token]: value } : { notice: NOTICES[value] ?? NOTICES.failed };
 }
 export const arrival = readArrival();
-// A reset link pasted into a tab that is already open only changes the hash, so start over to read it.
-window.addEventListener('hashchange', () => { if (window.location.hash.startsWith('#reset=')) window.location.reload(); });
+// An email link pasted into a tab that is already open only changes the hash, so start over to read it.
+window.addEventListener('hashchange', () => { if (/^#(reset|verify)=/.test(window.location.hash)) window.location.reload(); });
 
 const passkeyError = (e) => (['NotAllowedError', 'AbortError'].includes(e.name) ? 'No passkey was used. Try again, or sign in another way.'
   : e.name === 'InvalidStateError' ? 'This device already has a passkey for your account.' : e.message);

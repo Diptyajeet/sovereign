@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Download, LogOut } from 'lucide-react';
 import { api, num, todayStr } from './lib.js';
 import { Field, Segmented, Sheet, Stepper } from './ui.jsx';
 import { SignInMethods } from './SignIn.jsx';
+import { Security, VerifyNote } from './Security.jsx';
 import Figure from './Figure.jsx';
 import { ALL_WORKOUTS } from '../shared/exercises.js';
 import { suggestCalories } from '../shared/goals.js';
@@ -124,10 +125,12 @@ export function Settings({ user, options, setUser, toast, failed, signOut, reset
         <section className="slab span"><h2>About you</h2><Field label="Name" value={f.name} onChange={(e) => set({ name: e.target.value })} /><About f={f} set={set} /></section>
         <AnimatePresence>{dirty && <motion.div className="savebar" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}><span>Unsaved changes</span><button type="button" className="btn" onClick={() => setF(toForm(user))}>Discard</button><button className="btn gold" disabled={busy}>Save goals</button></motion.div>}</AnimatePresence>
       </form>
-      <section className="slab account"><h2>Account</h2><p>{user.email}</p>
+      <section className="slab account"><h2>Account</h2><p>{user.email}{user.verified && <small className="confirmed"><Check size={15} strokeWidth={3} /> Confirmed</small>}</p>
+        <VerifyNote user={user} options={options} toast={toast} failed={failed} />
         <SignInMethods options={options} toast={toast} failed={failed} />
+        <Security user={user} setUser={setUser} options={options} toast={toast} failed={failed} reset={reset} />
         <div className="row"><a className="btn" href="/api/export" download><Download size={17} /> Export my data</a><button className="btn" onClick={signOut}><LogOut size={17} /> Sign out</button><button className="btn danger" onClick={() => setDeleting(true)}>Delete account</button></div>
-        <p><a className="link" href="/privacy.html">Privacy policy</a></p>
+        <p><a className="link" href="/privacy.html">Privacy policy</a> <small className="version">Version {__APP_VERSION__}</small></p>
       </section>
       <Sheet open={deleting} onClose={() => { setDeleting(false); setPassword(''); }} title="Delete account">
         <form onSubmit={remove} className="stack"><p>This permanently deletes your account and everything you have logged. It cannot be undone, so export your data first if you want a copy.</p>

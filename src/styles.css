@@ -131,6 +131,9 @@ main { min-width: 0; } .page { max-width: 1120px; margin: 0 auto; padding: 1.6re
 /* Setup and settings */
 .gate { min-height: 100dvh; display: grid; place-items: center; padding: 1.2rem; } .gate-card { width: min(440px, 100%); background: rgb(255 255 255 / .95); border: 1px solid var(--line); border-top: 7px solid var(--gold); border-radius: var(--r); box-shadow: 0 30px 70px -34px rgb(40 48 62 / .5); padding: 2rem clamp(1.2rem, 5vw, 2.2rem); } .gate-card > img { display: block; margin-bottom: .8rem; } .gate-card form { display: grid; gap: .9rem; margin-top: 1.4rem; } .gate-card .lede { color: var(--ink-2); margin-top: .4rem; } .swap { margin-top: 1.1rem; text-align: center; color: var(--ink-2); }
 .legal { margin-top: .3rem; text-align: center; font-size: .875rem; } .legal a { color: var(--ink-2); text-underline-offset: 3px; }
+.verify { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; }
+.confirmed { display: inline-flex; align-items: center; gap: .25rem; margin-left: .6rem; color: var(--gold-ink); } .version { margin-left: .8rem; color: var(--ink-2); }
+.codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .3rem 1rem; } .codes, .setup-key { padding: .8rem 1rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--wall); font-family: ui-monospace, Consolas, monospace; user-select: all; overflow-wrap: anywhere; } .setup-key { font-size: 1.1rem; }
 .gate-head { display: flex; align-items: center; gap: .9rem; } .field-top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; } .field-top .link { font-size: .9rem; padding: 0; }
 .password { position: relative; display: grid; } .password input { padding-right: 3rem; } .password .icon-btn { position: absolute; right: 1px; top: 50%; translate: 0 -50%; border: 0; background: none; color: var(--ink-2); }
 .password input::-ms-reveal { display: none; }

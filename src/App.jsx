@@ -5,6 +5,7 @@ import { api, todayStr, plural } from './lib.js';
 import { GoldLeaf, Toasts } from './ui.jsx';
 import Auth from './Auth.jsx';
 import { arrival } from './SignIn.jsx';
+import { VerifyNote } from './Security.jsx';
 import { Onboarding, Settings } from './Goals.jsx';
 import Today from './Today.jsx';
 import Workouts from './Workouts.jsx';
@@ -48,6 +49,11 @@ export default function App() {
   // People who have signed in here before get the sign-in form first, not sign-up.
   useEffect(() => { if (user) { try { localStorage.setItem('been-here', '1'); } catch { /* Private browsing. */ } } }, [user]);
   useEffect(() => { if (user && arrival.notice) { toast(arrival.notice, 'bad'); arrival.notice = undefined; } }, [user, toast]);
+  useEffect(() => {
+    if (!user || !arrival.verifyToken) return;
+    const token = arrival.verifyToken; arrival.verifyToken = undefined;
+    api('POST', '/verify', { token }).then((u) => { setUser(u); toast('Email confirmed', 'gold'); }).catch(failed);
+  }, [user, toast, failed]);
   useEffect(() => { const f = () => { setPage(readHash()); window.scrollTo(0, 0); }; window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   useEffect(() => { if (walk) localStorage.setItem('walk', JSON.stringify(walk)); else localStorage.removeItem('walk'); }, [walk]);
 
@@ -116,7 +122,7 @@ export default function App() {
       </nav>
       <main>
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={page} className={`page page-${page}`} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}><Page {...ctx} /></motion.div>
+          <motion.div key={page} className={`page page-${page}`} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>{page === 'today' && <VerifyNote {...ctx} />}<Page {...ctx} /></motion.div>
         </AnimatePresence>
       </main>
       <WalkPill {...ctx} />
