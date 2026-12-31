@@ -5,7 +5,8 @@ import { api, buzz, num, phone } from './lib.js';
 import { useBack } from './back.js';
 import { Counting } from './Counting.jsx';
 import { PhotoSetup } from './PhotoSetup.jsx';
-import { RestoreButton, saveBackup } from './Backup.jsx';
+import { BackupButton, RestoreButton } from './Backup.jsx';
+import { Lock } from './Lock.jsx';
 import { Field, Segmented, Sheet, Stepper } from './ui.jsx';
 import Figure from './Figure.jsx';
 import { ALL_WORKOUTS } from '../shared/exercises.js';
@@ -133,8 +134,10 @@ export function Settings(ctx) {
       </form>
       <section className="slab stack"><h2>Step counting</h2><Counting {...ctx}>Turn off</Counting></section>
       <PhotoSetup {...ctx} />
-      <section className="slab stack"><h2>Your data</h2><p>Everything is stored only on this phone. If the phone is lost or the app is removed, it is gone, so save a backup now and then.</p>
-        <div className="row start"><button className="btn" onClick={() => saveBackup(toast)}><Download size={17} /> Save a backup</button><RestoreButton className="btn" toast={toast} warn onDone={(u) => { setUser(u); setF(toForm(u)); }}><Upload size={17} /> Restore</RestoreButton><button className="btn danger" onClick={() => setDeleting(true)}>Delete everything</button></div>
+      <Lock toast={toast} />
+      <section className="slab stack"><h2>Your data</h2><p>Everything is stored only on this phone, encrypted. If the phone is lost or the app is removed, it is gone, so save a backup now and then. A backup is also the only way to move to a new phone.</p>
+        <div className="row start"><BackupButton className="btn" toast={toast}><Download size={17} /> Save a backup</BackupButton><RestoreButton className="btn" toast={toast} warn onDone={(u) => { setUser(u); setF(toForm(u)); }}><Upload size={17} /> Restore</RestoreButton><button className="btn danger" onClick={() => setDeleting(true)}>Delete everything</button></div>
+        <p className="note">Version {__APP_VERSION__}</p>
       </section>
       <Sheet open={deleting} onClose={() => setDeleting(false)} title="Delete everything?">
         <p>This permanently deletes your goals, history and counted steps from this phone. It cannot be undone. Save a backup first if you want a copy.</p>

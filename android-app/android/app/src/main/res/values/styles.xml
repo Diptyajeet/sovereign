@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="marble">#F4F5F7</color>
+    <color name="ink">#23262D</color>
     <color name="gold">#C9962B</color>
     <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="colorPrimary">@color/gold</item>

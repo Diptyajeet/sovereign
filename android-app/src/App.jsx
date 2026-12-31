@@ -122,8 +122,8 @@ export default function App() {
   const shared = { toast, failed, counting, setCounting, photoLink, setPhotoLink };
   if (bootError) return (
     <div className="boot"><p>{bootError.message}</p>
-      {bootError.code === 'damaged' ? <><RestoreButton className="btn gold" toast={toast} onDone={boot}>Restore from a backup file</RestoreButton><button className="btn danger" onClick={() => api('DELETE', '/everything').then(boot, failed)}>Erase it and start again</button></>
-        : <button className="btn gold" onClick={boot}>Try again</button>}<Toasts items={toasts} /></div>);
+      {bootError.code !== 'damaged' && <button className="btn gold" onClick={boot}>Try again</button>}
+      {(bootError.code === 'damaged' || bootError.code === 'busy') && <><RestoreButton className={bootError.code === 'busy' ? 'btn' : 'btn gold'} toast={toast} onDone={boot}>Restore from a backup file</RestoreButton><button className="btn danger" onClick={() => api('DELETE', '/everything').then(boot, failed)}>Erase it and start again</button></>}<Toasts items={toasts} /></div>);
   if (!user) return <Waiting />;
   if (!user.name) return <><Welcome toast={toast} onName={(name) => setUser({ ...user, name })} onRestored={setUser} /><Toasts items={toasts} /></>;
   if (!user.onboarded) return <><Onboarding user={user} onDone={(u) => { setUser(u); live.current.ready = true; sync(); }} onExit={() => setUser({ ...user, name: '' })} {...shared} /><Toasts items={toasts} /></>;

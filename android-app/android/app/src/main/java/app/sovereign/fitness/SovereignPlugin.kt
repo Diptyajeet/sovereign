@@ -3,6 +3,7 @@ package app.sovereign.fitness
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -44,14 +45,19 @@ import java.util.concurrent.Executors
 )
 class SovereignPlugin : Plugin(), SensorEventListener {
     private lateinit var store: StepStore
-    private lateinit var file: AtomicFile
+    private lateinit var diary: SealedFile
+    private var unreadable = false
     private val network = Executors.newSingleThreadExecutor()
     private var insets = JSObject()
     private val changed: () -> Unit = { notifyListeners("steps", JSObject()) }
 
     override fun load() {
         store = StepStore.get(context)
-        file = AtomicFile(File(context.filesDir, "sovereign.json"))
+        val before = AtomicFile(File(context.filesDir, "sovereign.json"))
+        diary = SealedFile(File(context.filesDir, "sovereign.sealed"), object : PlainFile {
+            override fun read() = try { String(before.readFully(), Charsets.UTF_8) } catch (e: FileNotFoundException) { null }
+            override fun delete() = before.delete()
+        }) { Vault("diary", PhoneKey) }
         val holder = bridge.webView.parent as View
         ViewCompat.setOnApplyWindowInsetsListener(holder) { v, w ->
             val bars = w.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -65,18 +71,19 @@ class SovereignPlugin : Plugin(), SensorEventListener {
         ViewCompat.requestApplyInsets(holder)
     }
 
-    // ---- Data file. AtomicFile keeps the previous copy until the new one is fully written.
+    // ---- Data file, encrypted
     @PluginMethod fun load(call: PluginCall) {
-        val text = try { String(file.readFully(), Charsets.UTF_8) } catch (e: FileNotFoundException) { null }
-        call.resolve(JSObject().put("text", text))
+        try { call.resolve(JSObject().put("text", diary.load())); unreadable = false }
+        catch (e: Unreadable) { unreadable = true; call.reject("The diary cannot be opened", "damaged", e) }
+        catch (e: Exception) { unreadable = true; call.reject("The diary cannot be opened right now", "busy", e) }
     }
     @PluginMethod fun save(call: PluginCall) {
         val text = call.getString("text") ?: return call.reject("Nothing to save")
         try {
-            val out = file.startWrite()
-            try { out.write(text.toByteArray(Charsets.UTF_8)); file.finishWrite(out) } catch (e: IOException) { file.failWrite(out); throw e }
+            // After a failed load, the interface saves only when the person chose to erase or restore.
+            if (unreadable) { diary.replace(text); store.reseal(); unreadable = false } else diary.save(text)
             call.resolve()
-        } catch (e: IOException) { call.reject("Could not save", e) }
+        } catch (e: Exception) { call.reject("Could not save", e) }
     }
     @PluginMethod fun exportFile(call: PluginCall) {
         val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, call.getString("name"))
@@ -136,7 +143,24 @@ class SovereignPlugin : Plugin(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) = store.record(event)
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
+    // ---- App lock
+    private fun lockStatus() = JSObject().put("available", AppLock.available(context)).put("on", AppLock.on(context))
+    @PluginMethod fun lockStatus(call: PluginCall) = call.resolve(lockStatus())
+    /** Turning it on or off needs the same check as opening the app. */
+    @PluginMethod fun setLock(call: PluginCall) {
+        val on = call.getBoolean("on", false)!!
+        activity.runOnUiThread {
+            (activity as MainActivity).confirm(context.getString(if (on) R.string.lock_turn_on else R.string.lock_turn_off)) { ok ->
+                if (ok) { AppLock.set(context, on); (activity as MainActivity).hideFromRecents() }
+                call.resolve(lockStatus())
+            }
+        }
+    }
+
     // ---- Screen
+    /** Plain http to a home computer works only in test builds. */
+    @PluginMethod fun about(call: PluginCall) = call.resolve(JSObject().put("http", plainHttp()))
+    private fun plainHttp() = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     @PluginMethod fun insets(call: PluginCall) = call.resolve(insets)
     @PluginMethod fun ready(call: PluginCall) { (activity as MainActivity).ready = true; call.resolve() }
     @PluginMethod fun openSettings(call: PluginCall) {
@@ -165,7 +189,7 @@ class SovereignPlugin : Plugin(), SensorEventListener {
     }
     @PluginMethod fun request(call: PluginCall) {
         val url = try { URL(call.getString("url")) } catch (e: java.net.MalformedURLException) { return call.reject("That address is not valid.") }
-        if (url.protocol != "https" && !(url.protocol == "http" && call.getBoolean("home", false)!!)) return call.reject("That address is not secure.")
+        if (url.protocol != "https" && !(url.protocol == "http" && plainHttp() && call.getBoolean("home", false)!!)) return call.reject("That address is not secure.")
         val body = call.getString("body", "")!!.toByteArray(Charsets.UTF_8); val cookie = call.getString("cookie")
         network.execute {
             var c: HttpURLConnection? = null

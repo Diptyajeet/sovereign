@@ -1,4 +1,4 @@
-// Photo estimates go through the Sovereign server on your own computer, which holds the Claude key.
+// Photo estimates go through your own Sovereign server, which holds the Claude key.
 // The key is never in this app. The password is used once to sign in and is not stored.
 import { api, phone } from './lib.js';
 import { cleanAddress, isPrivateHost } from './address.js';
@@ -6,7 +6,7 @@ import { cleanAddress, isPrivateHost } from './address.js';
 async function call(address, path, body, cookie) {
   let r;
   try { r = await phone.request({ url: `${address}/api${path}`, body: JSON.stringify(body), cookie, home: isPrivateHost(new URL(address).hostname) }); }
-  catch { throw new Error('Your computer could not be reached. Check that it is on, that Sovereign is running there, and that both are on the same Wi-Fi.'); }
+  catch { throw new Error(address.startsWith('https:') ? 'Your Sovereign website could not be reached. Check the address and your internet connection.' : 'Your computer could not be reached. Check that it is on, that Sovereign is running there, and that both are on the same Wi-Fi.'); }
   let data = null; try { data = JSON.parse(r.text); } catch { /* not our server */ }
   if (!data || (r.status !== 200 && !data.error)) throw new Error('Something answered at that address, but it is not a Sovereign server.');
   if (r.status !== 200) throw Object.assign(new Error(data.error), { status: r.status, code: data.code });
@@ -14,8 +14,9 @@ async function call(address, path, body, cookie) {
 }
 
 export async function connect({ address, email, password }) {
-  const at = cleanAddress(address);
+  const at = cleanAddress(address, (await phone.about()).http);
   const r = await call(at, '/auth/login', { email: email.trim(), password });
+  if (r.data.two_step) throw new Error('This account uses two-step login, which photo estimates in this app do not support yet.');
   if (!r.cookie) throw new Error('Something answered at that address, but it is not a Sovereign server.');
   return api('PUT', '/photo', { address: at, email: email.trim(), cookie: r.cookie });
 }
@@ -31,8 +32,8 @@ export async function estimate(link, photo, note) {
     }));
     return { found: !!data.is_food && items.length > 0, items, confidence: data.confidence, note: String(data.note ?? '') };
   } catch (e) {
-    if (e.status === 401) throw Object.assign(new Error('Your sign-in on the computer has expired. Connect again in settings.'), { code: 'signin' });
-    if (e.code === 'not_configured') throw new Error('Your computer is connected, but it has no Claude key yet. The web app’s README explains how to add one.');
+    if (e.status === 401) throw Object.assign(new Error('Your sign-in for photo estimates has expired. Connect again in settings.'), { code: 'signin' });
+    if (e.code === 'not_configured') throw new Error('You are connected, but the server has no Claude key yet. The web app’s README explains how to add one.');
     throw e;
   }
 }

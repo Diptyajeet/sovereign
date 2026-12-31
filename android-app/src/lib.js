@@ -8,6 +8,7 @@ export const phone = isPhone ? registerPlugin('Sovereign') : new Proxy({
   save: async ({ text }) => localStorage.setItem('sovereign', text),
   stepStatus: async () => ({ sensor: false, enabled: false, permission: 'ask', days: {} }),
   insets: async () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  about: async () => ({ http: true }), lockStatus: async () => ({ available: false, on: false }),
   addListener: async () => ({ remove() {} }),
 }, { get: (t, k) => t[k] ?? (async () => ({})) });
 

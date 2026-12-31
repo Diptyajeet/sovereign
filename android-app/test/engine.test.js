@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEngine, shift } from '../src/engine.js';
 import { cleanAddress } from '../src/address.js';
+import { isLocked, lockBackup, unlockBackup } from '../src/locked-backup.js';
 
 const TODAY = '2026-03-11'; // a Wednesday
 const ALL = [0, 1, 2, 3, 4, 5, 6];
@@ -133,6 +134,48 @@ test('backup restores everything, leaves out the photo sign-in, and refuses othe
   assert.notEqual(d.workouts[0].id, d.workouts[1].id);
 });
 
+test('data that cannot be opened is left alone, and a backup can replace it', async () => {
+  const good = await fresh(); await good.api('POST', '/weight', { date: TODAY, kg: 77 });
+  const file = await good.api('GET', '/backup');
+  for (const code of ['damaged', 'busy']) {
+    const disk = { saves: [], fails: true };
+    const api = createEngine({ load: async () => { if (disk.fails) throw Object.assign(new Error('x'), { code }); return null; }, save: async (t) => { disk.saves.push(t); }, now: () => new Date(2026, 2, 11, 12) });
+    await assert.rejects(api('GET', '/me'), (e) => e.code === code);
+    await assert.rejects(api('PUT', '/profile', profile), (e) => e.code === code);
+    await assert.rejects(api('POST', '/restore', { hello: 1 }), /not a Sovereign backup/);
+    await assert.rejects(api('GET', '/me'), (e) => e.code === code); // a refused file changes nothing
+    assert.equal(disk.saves.length, 0);
+    assert.equal((await api('POST', '/restore', file)).weight_kg, 77);
+    assert.equal((await api('GET', '/me')).weight_kg, 77);
+  }
+  const later = { fails: true };
+  const api = createEngine({ load: async () => { if (later.fails) throw new Error('x'); return good.disk.text; }, save: async () => {}, now: () => new Date(2026, 2, 11, 12) });
+  await assert.rejects(api('GET', '/me'), (e) => e.code === 'busy');
+  later.fails = false;
+  assert.equal((await api('GET', '/me')).weight_kg, 77);
+});
+
+test('a damaged diary can be replaced from a backup', async () => {
+  const a = await fresh(); const file = await a.api('GET', '/backup');
+  a.disk.text = '{"version":1,'; const api = a.open();
+  await assert.rejects(api('GET', '/me'), (e) => e.code === 'damaged');
+  assert.equal((await api('POST', '/restore', file)).name, 'Test');
+});
+
+test('a password-protected backup opens only with its password', async () => {
+  const a = await fresh(); const plain = await a.api('GET', '/backup');
+  const file = JSON.parse(JSON.stringify(await lockBackup(plain, 'correct horse é')));
+  assert.ok(isLocked(file)); assert.ok(!isLocked(plain)); assert.ok(!JSON.stringify(file).includes('Test'));
+  await assert.rejects(unlockBackup(file, 'correct horse'), /password does not open/);
+  const back = await unlockBackup(file, 'correct horse e\u0301'); // the same letter typed another way
+  assert.deepEqual(back, plain);
+  const b = await fresh(); await assert.rejects(b.api('POST', '/restore', file), /not a Sovereign backup/);
+  assert.equal((await b.api('POST', '/restore', back)).name, 'Test');
+  await assert.rejects(lockBackup(plain, 'short'), /at least 8/);
+  assert.notEqual((await lockBackup(plain, 'correct horse')).data, (await lockBackup(plain, 'correct horse')).data);
+  for (const bad of [{ data: undefined }, { data: '***' }, { rounds: 1e12 }, { rounds: 1 }, { kdf: 'none' }, { salt: '' }, { data: file.data.slice(0, 40) }]) await assert.rejects(unlockBackup({ ...file, ...bad }, 'correct horse é'), /damaged/);
+});
+
 test('bad input is refused with a readable message', async () => {
   const { api } = await fresh();
   await assert.rejects(api('GET', '/day/2026-02-31'), /not available/);
@@ -148,6 +191,10 @@ test('photo server addresses', () => {
   assert.equal(cleanAddress('http://10.0.0.2:8080/x'), 'http://10.0.0.2:8080');
   assert.equal(cleanAddress('fit.example.com'), 'https://fit.example.com');
   assert.throws(() => cleanAddress('http://fit.example.com'), /https/);
+  // The release build never uses plain http.
+  assert.equal(cleanAddress('fit.example.com', false), 'https://fit.example.com');
+  assert.equal(cleanAddress('192.168.1.5', false), 'https://192.168.1.5');
+  for (const a of ['http://192.168.1.5', 'http://localhost:4600', 'HTTP://fit.example.com']) assert.throws(() => cleanAddress(a, false), /https/);
   assert.throws(() => cleanAddress('http://192.168.1.5.example.com'), /https/);
   assert.throws(() => cleanAddress('hello there'), /address/);
 });

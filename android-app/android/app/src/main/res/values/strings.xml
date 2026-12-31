@@ -9,4 +9,9 @@
     <string name="steps_today">%s steps today</string>
     <string name="steps_left">%s to your goal</string>
     <string name="steps_done">Walking goal reached</string>
+    <string name="lock_title">Sovereign is locked</string>
+    <string name="lock_button">Unlock</string>
+    <string name="lock_open">Unlock Sovereign</string>
+    <string name="lock_turn_on">Turn on app lock</string>
+    <string name="lock_turn_off">Turn off app lock</string>
 </resources>

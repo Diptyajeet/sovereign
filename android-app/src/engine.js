@@ -59,7 +59,7 @@ const clampSteps = (n) => Math.min(MAX_STEPS, Math.max(0, n));
 const total = (day) => clampSteps(day.manual + day.auto);
 
 /**
- * @param load  () => Promise<string|null>  the saved text, or null on first run
+ * @param load  () => Promise<string|null>  the saved text, or null on first run. Throws with code 'damaged' or 'busy' when it cannot be opened.
  * @param save  (text) => Promise<void>     must not resolve until the text is safely stored
  * @param now   () => Date                  replaced in tests
  */
@@ -218,22 +218,30 @@ export function createEngine({ load, save, now = () => new Date() }) {
   };
 
   async function run(method, path, body) {
-    if (!state) {
-      const text = await load();
-      let saved = null;
-      if (text) { try { saved = JSON.parse(text); } catch { /* handled below */ } if (saved?.version !== 1) saved = null; }
-      if (text && !saved && path !== '/everything') throw fail(500, 'Your saved data could not be read.', 'damaged');
-      state = { ...empty(), ...saved };
+    // Data that cannot be opened is left alone until a restore or an erase has been stored in its place.
+    let from = state;
+    if (!from) {
+      let saved = null; let trouble = null;
+      try {
+        const text = await load();
+        if (text) { try { saved = JSON.parse(text); } catch { /* handled below */ } if (saved?.version !== 1) { saved = null; trouble = 'damaged'; } }
+      } catch (e) { trouble = e.code === 'damaged' ? 'damaged' : 'busy'; }
+      if (trouble && path !== '/everything' && path !== '/restore') {
+        throw trouble === 'damaged' ? fail(500, 'Your saved data could not be read.', 'damaged')
+          : fail(503, 'Your phone could not open your diary just now. Nothing was changed. Try again, or restart the phone first.', 'busy');
+      }
+      from = { ...empty(), ...saved };
+      if (!trouble) state = from;
     }
     try {
       const read = match(reads, method, path);
-      if (read) return structuredClone(read.fn(state, read.params));
+      if (read) return structuredClone(read.fn(from, read.params));
       const write = match(writes, method, path);
       if (!write) throw fail(404, 'Not found.');
-      const next = structuredClone(state);
+      const next = structuredClone(from);
       const out = write.fn(next, write.params, body);
       const text = JSON.stringify(next);
-      if (text !== JSON.stringify(state) || path === '/everything') {
+      if (text !== JSON.stringify(from) || path === '/everything') {
         try { await save(text); } catch { throw fail(507, 'That could not be saved. Check that your phone has free storage.'); }
         state = next;
       }
