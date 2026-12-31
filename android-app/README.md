@@ -17,6 +17,7 @@ The Sovereign fitness app as an installable Android app. It works offline and ke
   - `StepLedger.kt`: turns the phone's step counter into steps per day, including restarts and midnight. Plain Kotlin with no Android code.
   - `Vault.kt`, `PhoneKey.kt`: encryption, with the key held in the Android Keystore
   - `SealedFile.kt`: the encrypted diary, and the move from the plain file of version 1.0.0
+  - `Health.kt`: reads daily steps from Health Connect
   - `StepStore.kt`: saves the ledger, encrypted
   - `AppLock.kt`, `MainActivity.kt`: the optional app lock
   - `StepService.kt`: the background counter with its notification, a 15-minute safety check, and the restart after a reboot
@@ -97,6 +98,8 @@ Capacitor 7 is used on purpose: it matches Android SDK 35. Newer versions need a
 
 In a debug build, choose **Use your own Sovereign website** and enter the computer's address. From the emulator that is `http://10.0.2.2:4600`.
 
+The app uses `connect-client` 1.1.0-alpha11, an early version, because the finished 1.1.0 needs Android SDK 36 and a newer build plugin.
+
 ## Drive the stand-in step sensor
 
 ```
@@ -112,6 +115,8 @@ The first number is the starting point. Each later number adds the difference.
 - After a restart, the new count is added from zero.
 - Steps that span midnight are shared between the days by time. While counting runs normally, the gap is seconds. After a long gap it is an estimate.
 - Steps walked while the phone is restarting, or just before it, can be missed.
+- Health Connect can replace the phone's counter where it is installed. Only one of the two is read at a time. On the day of a switch, the higher number is kept, because both may have seen the same walk.
+- Health Connect is read when the app opens and every 20 seconds while it stays open. Nothing runs in the background for it.
 - Typed steps are kept apart from counted ones, and the day shows the sum.
 
 ## Privacy

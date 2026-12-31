@@ -73,6 +73,11 @@ Android does not install a lower version over a higher one, and uninstalling del
 2. Build the last good code again as a **new** release with a higher `versionCode` and version, signed with the same key.
 3. Install it over the current app. The diary stays.
 
+### Going back from 1.5.0
+
+- Health Connect is no longer read. People who chose it need to turn on the phone's own counter in Settings. Steps already saved stay.
+- Keep `StepStore.kt` and `StepLedger.kt` from 1.5.0 if you can, so the saved step source is understood.
+
 ### Going back from 1.4.0
 
 - Ask people to stop syncing first. The 1.3.0 code ignores sync, so edits made with it are not marked to be sent. New entries are found and sent once 1.4.0 is back, but changes to steps, water and goals from that time are not. Stopping sync and turning it on again joins them.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0 - 2027-01-01
+
+Android app only. **Not tested on a real phone yet.** The [checklist](android-app/INSTALL.md#test-step-counting-on-a-real-phone) covers what is left.
+
+### Added
+
+- Health Connect as an optional source of steps, on phones that have it. Sovereign asks only to read steps.
+- Settings shows which source is active. Only one is used at a time, so steps are never counted twice.
+- With Health Connect on, today's total updates by itself while the app is open
+
 ## 1.4.0 - 2027-01-01
 
 ### Added

@@ -20,6 +20,23 @@ After installing, you can turn **Allow from this source** off again.
 
 Walk about 50 steps with the phone on you, wait half a minute, then open the app. The number may differ by a few steps. Steps from before you turned counting on are not included.
 
+### Use Health Connect instead
+
+If your watch or another app already writes steps to Health Connect, open Settings in Sovereign and tap **Use Health Connect instead**. Allow reading **Steps**; nothing else is asked for. The button is missing on phones without Health Connect. To go back, tap **Use this phone’s counter**.
+
+### Test step counting on a real phone
+
+Step counting has only been tested on an emulator. Do each test with the phone's counter first, then again with Health Connect if you use it.
+
+- [ ] **50 steps:** note today's total, walk 50 counted steps with the phone in a pocket and wait a minute. The total should rise by about 45 to 55.
+- [ ] **App closed:** swipe the app away, walk 50 steps, wait a minute and open it. They should be there.
+- [ ] **Phone restarted:** restart, unlock, wait two minutes without opening the app, walk 50 steps, then open it. The old total should still be there, with the new steps added.
+- [ ] **Overnight:** leave the phone overnight. In the morning, today should start near 0 and yesterday should keep its total.
+- [ ] **Battery saver on:** turn it on, close the app, walk 50 steps, wait 15 minutes and open it.
+- [ ] **Health Connect only:** the total should match the one shown in Health Connect for today, and not be the sum of both sources.
+
+Write down the phone model, the Android version and any test that failed.
+
 If steps stop when the app is closed, your phone is probably saving battery. Open **Settings > Apps > Sovereign > Battery** and choose **Unrestricted**. This is common on Xiaomi, Oppo, Vivo, Realme, OnePlus and Samsung phones. Some also have an **Autostart** setting, which should be on. If you force stop the app, counting stays off until you open it again.
 
 ## Move from version 1.0.0

@@ -56,7 +56,7 @@ Before you sign up:
 
 - **Daily goals** for steps, workouts, water and calories, with your own training days and favourite workouts
 - **Streaks and history** with charts, a 12-week activity grid and badges
-- **Automatic step counting** on Android, including while the app is closed
+- **Automatic step counting** on Android, including while the app is closed. On phones that have it, Health Connect can be the source instead.
 - **Guided workouts** with animated figures, sets, timers and rests: 13 exercises and 3 routines
 - **Food diary** with a built-in food list, manual entries, and protein, carbs and fat
 - **Photo calorie estimates** with Claude (optional). You can edit the results before saving.
@@ -73,7 +73,7 @@ The leaderboard is a "coming soon" page. No ranking or sharing exists yet.
 | Location | repository root | [`android-app/`](android-app/) |
 | Account | email and password, passkey, Google or Apple | none needed; optional for sync |
 | Data | Turso database on the live site, or a SQLite file on your own computer | one encrypted file on the phone, plus a copy in your account if you turn on sync |
-| Steps | typed in, or estimated by a walk timer | counted by the phone, or typed in |
+| Steps | typed in, or estimated by a walk timer | counted by the phone, read from Health Connect, or typed in |
 | Works offline | needs its server | yes, except photo estimates. Sync catches up later. |
 | Photo estimates | through the server | through your web app's server |
 
@@ -267,7 +267,7 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 - Signing up with an address that already has an account says so, which tells the visitor that the account exists.
 - Accounts with two-step login cannot be used for photo estimates in the Android app yet.
 - Google sign-in and password reset emails work with real accounts on the live site. Apple sign-in has only been tested with stand-in replies.
-- The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones still needs testing.
+- The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones, and Health Connect on them, still needs testing.
 - To sync, an account needs a password. If you signed up with Google, Apple or a passkey, set one first with **Forgot password**.
 - Sync has been tested on the emulator and with simulated phones, not yet between two physical phones.
 - Photo estimates in the Android app have been tested only with a stand-in reply.
