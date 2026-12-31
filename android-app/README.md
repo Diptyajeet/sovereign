@@ -11,6 +11,7 @@ The Sovereign fitness app as an installable Android app. It works offline and ke
 - `src/sync-state.js`: which changes wait to be sent, storing the server's answer, and joining two diaries
 - `src/sync-loop.js`, `src/sync.js`: the sync rounds, signing in, and when to sync. `server/sync.test.js` in the web app tests this code against the real server.
 - `src/server.js`, `src/address.js`: calls to a Sovereign server
+- `src/reminders.js`: reminder settings and the times that follow from them
 - `src/photo.js`: optional photo estimates through the website account
 - `shared/`: exercises, goal rules and foods, copied from the web app
 - `android/app/src/main/java/app/sovereign/fitness/`
@@ -20,6 +21,8 @@ The Sovereign fitness app as an installable Android app. It works offline and ke
   - `Health.kt`: reads daily steps from Health Connect
   - `StepStore.kt`: saves the ledger, encrypted
   - `AppLock.kt`, `MainActivity.kt`: the optional app lock
+  - `Reminders.kt`, `ReminderPlan.kt`: reminder notifications, and when they are due
+  - `DayWidget.kt`: the home screen widget
   - `StepService.kt`: the background counter with its notification, a 15-minute safety check, and the restart after a reboot
   - `SovereignPlugin.kt`: the bridge between the interface and the phone
 - `android/app/src/sim/`: a second build with a stand-in step sensor that `adb` can drive. For testing only.
@@ -118,6 +121,13 @@ The first number is the starting point. Each later number adds the difference.
 - Health Connect can replace the phone's counter where it is installed. Only one of the two is read at a time. On the day of a switch, the higher number is kept, because both may have seen the same walk.
 - Health Connect is read when the app opens and every 20 seconds while it stays open. Nothing runs in the background for it.
 - Typed steps are kept apart from counted ones, and the day shows the sum.
+
+## Reminders and the widget
+
+- One alarm is set at a time, for the next reminder. It needs no exact-alarm permission, so Android may deliver it several minutes late. A reminder more than an hour late is dropped.
+- Reminder settings and the day's numbers for the widget are stored encrypted with the steps. Settings are not part of sync or backups.
+- Reminders are set again after a restart, an update of the app and a change of the clock or time zone.
+- The widget changes when the app does, when steps are counted, and about every 30 minutes. With app lock on, it shows no numbers.
 
 ## Privacy
 

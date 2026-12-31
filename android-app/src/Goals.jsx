@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Download, Upload } from 'lucide-react';
 import { api, buzz, num, phone } from './lib.js';
 import { useBack } from './back.js';
 import { Counting } from './Counting.jsx';
+import { Reminders } from './Reminders.jsx';
 import { PhotoSetup } from './PhotoSetup.jsx';
 import { BackupButton, RestoreButton } from './Backup.jsx';
 import { Lock } from './Lock.jsx';
@@ -147,6 +148,7 @@ export function Settings(ctx) {
       <section className="slab stack"><h2>Step counting</h2><Counting {...ctx}>Turn off</Counting></section>
       <SyncSettings toast={toast} failed={failed} />
       <PhotoSetup {...ctx} />
+      <Reminders user={user} toast={toast} />
       <Lock toast={toast} />
       <section className="slab stack"><h2>Your data</h2><p>{synced ? 'Your diary is stored encrypted on this phone, with a copy in your account. A backup now and then is still a good idea.' : 'Everything is stored only on this phone, encrypted. If the phone is lost or the app is removed, it is gone, so save a backup now and then. To move to a new phone, use a backup or sync.'}</p>
         <div className="row start"><BackupButton className="btn" toast={toast}><Download size={17} /> Save a backup</BackupButton><RestoreButton className="btn" toast={toast} warn onDone={(u) => { setUser(u); setF(form(u)); }}><Upload size={17} /> Restore</RestoreButton><button className="btn danger" onClick={() => setDeleting(true)}>Delete everything</button></div>

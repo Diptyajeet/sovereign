@@ -2,6 +2,7 @@
 <resources>
     <color name="marble">#F4F5F7</color>
     <color name="ink">#23262D</color>
+    <color name="ink_2">#565C68</color>
     <color name="gold">#C9962B</color>
     <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="colorPrimary">@color/gold</item>
@@ -14,4 +15,5 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_throne</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
+    <style name="WidgetTheme" parent="android:Theme.DeviceDefault.Light" />
 </resources>

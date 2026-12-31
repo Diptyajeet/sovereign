@@ -53,6 +53,10 @@ Settings are fixed into each deployment, so a rollback also brings back the sett
 - **Exports leave out the counted steps of each phone.** The daily totals are still included.
 - Deleting an account still removes everything sync stored.
 
+### Going back from 1.8.0 to an earlier version
+
+- The sleep log and the weekly summary are hidden. Sleep entries stay in the database and are back with 1.8.0.
+
 ### Going back from 1.7.0 to an earlier version
 
 - Meal plans, own routines, the weekly plan and personal records are hidden but stay in the database. They are back with 1.7.0.
@@ -84,6 +88,10 @@ Android does not install a lower version over a higher one, and uninstalling del
 1. Do not uninstall. Save a backup in the app's Settings first, and check that the file exists.
 2. Build the last good code again as a **new** release with a higher `versionCode` and version, signed with the same key.
 3. Install it over the current app. The diary stays.
+
+### Going back from 1.8.0
+
+- Reminders stop, the widget disappears from the home screen, and sleep entries are hidden. The reminder settings may have to be set again after returning to 1.8.0.
 
 ### Going back from 1.7.0
 

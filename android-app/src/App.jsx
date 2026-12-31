@@ -4,6 +4,7 @@ import { App as Shell } from '@capacitor/app';
 import { ChartColumn, Dumbbell, Sun, Trophy, Utensils } from 'lucide-react';
 import { api, buzz, phone, todayStr, plural } from './lib.js';
 import { goBack } from './back.js';
+import { readReminders, reminderTimes } from './reminders.js';
 import { syncNow, watchSync } from './sync.js';
 import { GoldLeaf, Toasts } from './ui.jsx';
 import Welcome from './Welcome.jsx';
@@ -146,8 +147,12 @@ export default function App() {
     return () => { on = false; };
   }, [ready, day, failed]);
   // The notification shows the same total as the app.
-  const forNote = day?.date === todayStr() ? `${day.steps_goal},${day.manual},${day.date}` : null;
-  useEffect(() => { if (forNote) { const [goal, manual, d] = forNote.split(','); phone.setGoal({ goal: +goal, manual: +manual, date: d }); } }, [forNote]);
+  // The widget shows today's water and food too, and reminders stop once they are not needed.
+  const forNote = day?.date === todayStr() ? JSON.stringify({ goal: day.steps_goal, manual: day.manual, date: day.date, water: day.water, waterGoal: day.water_goal, kcal: Math.round(day.totals.kcal), kcalGoal: day.calorie_goal, trained: day.workouts.length > 0 }) : null;
+  useEffect(() => { if (forNote) phone.setGoal(JSON.parse(forNote)); }, [forNote]);
+  // Workout reminders follow the training days.
+  const training = ready ? user.training_days.join() : null;
+  useEffect(() => { if (training !== null) phone.reminders().then((r) => { if (r.text) { const days = training ? training.split(',').map(Number) : []; phone.setReminders({ text: r.text, times: reminderTimes(readReminders(r.text), days), quiet: true }); } }).catch(() => {}); }, [training]);
 
   const shared = { toast, failed, counting, setCounting, photoLink, setPhotoLink };
   if (bootError) return (

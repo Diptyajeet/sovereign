@@ -68,7 +68,7 @@ class StepService : Service(), SensorEventListener {
     private val thread = HandlerThread("steps")
     private lateinit var handler: Handler
     private lateinit var store: StepStore
-    private val refresh = Runnable { notifications().notify(NOTE, note()) }
+    private val refresh = Runnable { notifications().notify(NOTE, note()); DayWidget.update(this) }
     private val changed: () -> Unit = { if (!handler.hasCallbacks(refresh)) handler.postDelayed(refresh, 1500) }
     private val clock = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = changed() }
 
@@ -133,15 +133,18 @@ class StepJob : JobService(), SensorEventListener {
         return true
     }
     override fun onStopJob(p: JobParameters): Boolean { handler.removeCallbacks(finish); Steps.unlisten(this, this); return false }
-    override fun onSensorChanged(event: SensorEvent) { StepStore.get(this).record(event); handler.removeCallbacks(finish); done() }
+    override fun onSensorChanged(event: SensorEvent) { StepStore.get(this).record(event); DayWidget.update(this); handler.removeCallbacks(finish); done() }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     private fun done() { Steps.unlisten(this, this); params?.let { jobFinished(it, false) }; params = null }
     companion object { const val ID = 1 }
 }
 
-/** Carries on counting after the phone restarts or the app is updated. */
+/** Carries on counting and reminding after the phone restarts, the app is updated or the clock is changed. */
 class RestartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Steps.start(context)
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> { Steps.start(context); Reminders.schedule(context) }
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> { Reminders.schedule(context); DayWidget.update(context) }
+        }
     }
 }

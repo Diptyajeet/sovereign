@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { FOODS } from '../shared/foods.js';
 import { ALLERGENS, LIMITS, PLAN_FOODS, allowed, asFoods, dayFits, dayTotal, makePlan, shopping, splitList, swapMeal } from '../shared/diet.js';
 import { checkRecord } from '../shared/records.js';
+import { sleepMinutes, sleepText, weekSummary } from '../shared/summary.js';
 import { lastSets, newRecords, progress, setText } from '../shared/lifts.js';
 
 const goal = { kcal: 2000, protein: 98 };
@@ -81,4 +82,14 @@ test('personal records and progress', () => {
   assert.deepEqual(lastSets(lifts, { ex: '', name: 'Bench Press', mode: 'reps' }), [{ n: 8, kg: 45 }]); assert.equal(lastSets(lifts, { ex: '', name: 'Row', mode: 'reps' }), null);
   assert.deepEqual([setText({ n: 5, kg: 50 }, 'reps'), setText({ n: 12, kg: 0 }, 'reps'), setText({ n: 40, kg: 0 }, 'time')], ['50 kg × 5', '12 reps', '40 s']);
   checkRecord('lift', 'a'.repeat(32), lifts.a); assert.throws(() => checkRecord('routine', 'a'.repeat(32), { name: 'x', items: [] })); checkRecord('week', 'me', { days: [{ day: 1, routine: 'r-foundation' }] });
+});
+
+test('sleep and the weekly summary', () => {
+  assert.equal(sleepMinutes({ bed: '23:15', up: '07:00' }), 465); assert.equal(sleepMinutes({ bed: '00:30', up: '06:30' }), 360); assert.deepEqual([sleepText(465), sleepText(480)], ['7 h 45 min', '8 h']);
+  for (const bad of [{ bed: '7:00', up: '08:00' }, { bed: '07:00', up: '07:00' }, { bed: '24:00', up: '07:00' }]) assert.throws(() => checkRecord('sleep', '2027-01-01', bad)); checkRecord('sleep', '2027-01-01', { bed: '23:00', up: '07:00' });
+  const day = (date, o) => ({ date, steps: 0, steps_goal: 8000, workouts: 0, minutes: 0, kcal: 0, water: 0, done: 0, logged: true, ...o });
+  const series = [day('2026-12-20', { steps: 4000 }), day('2026-12-25', { steps: 8000, kcal: 2000, workouts: 1, minutes: 20, done: 4 }), day('2026-12-26', { steps: 6000 }), day('2026-12-27', { logged: false }), day('2027-01-01', { steps: 99999 })];
+  const { now, before } = weekSummary({ series, weights: [{ date: '2026-12-19', kg: 62 }, { date: '2026-12-30', kg: 61.4 }], sleep: { '2026-12-31': { bed: '23:00', up: '07:00' } }, today: '2027-01-01' });
+  assert.deepEqual([now.from, now.to, now.logged, now.steps, now.walked, now.workouts, now.kcal, now.fed, now.perfect, now.sleep, now.weight], ['2026-12-25', '2026-12-31', 2, 7000, 1, 1, 2000, 1, 1, 480, -0.6]);
+  assert.deepEqual([before.steps, before.kcal, before.sleep], [4000, null, null]);
 });

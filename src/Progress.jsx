@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { motion } from 'motion/react';
 import { Award, Flame, Lock } from 'lucide-react';
 import { Segmented } from './ui.jsx';
+import { WeekCard, useSleep } from './Sleep.jsx';
+import { sleepMinutes } from '../shared/summary.js';
 import { BudgetCheck } from './Budget.jsx';
 import { WeightSheet } from './Sheets.jsx';
 import { fmtDate, num, plural } from './lib.js';
 
 const short = (d) => fmtDate(d, { day: 'numeric', month: 'short' });
 
-function Bars({ title, data, k, goal, unit }) {
+const hours = (n) => (Math.round(n * 10) / 10).toLocaleString();
+function Bars({ title, data, k, goal, unit, fmt = num }) {
   const [on, setOn] = useState(null);
   const nice = (n) => { const e = 10 ** Math.floor(Math.log10(n)); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].find((m) => m * e >= n) * e; };
   const max = nice(Math.max(goal ? goal * 1.1 : 10, ...data.map((d) => d[k])));
@@ -16,7 +19,7 @@ function Bars({ title, data, k, goal, unit }) {
   const avg = used.length ? used.reduce((n, d) => n + d[k], 0) / used.length : 0;
   const cur = on !== null && data[on];
   return (
-    <section className="slab chart"><header className="slab-head"><h2>{title}</h2><span>{cur ? `${short(cur.date)}: ${num(cur[k])} ${unit}` : used.length ? `Average ${num(avg)} ${unit} on logged days` : 'Nothing logged yet'}</span></header>
+    <section className="slab chart"><header className="slab-head"><h2>{title}</h2><span>{cur ? `${short(cur.date)}: ${fmt(cur[k])} ${unit}` : used.length ? `Average ${fmt(avg)} ${unit} on logged days` : 'Nothing logged yet'}</span></header>
       <div className="plot" onPointerLeave={() => setOn(null)}>
         <span className="axis top">{num(max)}</span><span className="axis zero">0</span>
         {goal && <span className="goal-line" style={{ bottom: `${(goal / max) * 100}%` }}><em>Goal {num(goal)}</em></span>}
@@ -48,20 +51,23 @@ function Weight({ weights, onLog }) {
 
 export default function Progress(ctx) {
   const { stats, user } = ctx;
+  const sleep = useSleep(ctx);
   const [range, setRange] = useState('7');
   const [weigh, setWeigh] = useState(false);
   const [table, setTable] = useState(false);
-  if (!stats) return <div className="boot"><span className="boot-mark" role="status" aria-label="Loading" /></div>;
-  const data = stats.series.slice(-Number(range));
+  if (!stats || !sleep) return <div className="boot"><span className="boot-mark" role="status" aria-label="Loading" /></div>;
+  const data = stats.series.slice(-Number(range)).map((d) => ({ ...d, sleep: sleep[d.date] ? sleepMinutes(sleep[d.date]) / 60 : 0 }));
   return (
     <>
       <header className="page-head"><h1>Progress</h1><Segmented label="Range" value={range} onChange={setRange} options={[['7', '7 days'], ['30', '30 days'], ['84', '12 weeks']]} /></header>
       <section className="tally"><div className="tally-main"><Flame size={30} /><div><b>{stats.streak}</b><span>day streak</span></div><p>{stats.best > stats.streak ? `Your best is ${plural(stats.best, 'day')}.` : stats.streak ? 'This is your best yet.' : 'Reach your walking and workout goals today to begin one.'}</p></div>
         <dl className="facts"><div><dt>Total steps</dt><dd>{num(stats.totals.steps)}</dd></div><div><dt>Workouts</dt><dd>{num(stats.totals.workouts)}</dd></div><div><dt>Minutes trained</dt><dd>{num(stats.totals.minutes)}</dd></div></dl></section>
+      <WeekCard stats={stats} sleep={sleep} />
       <div className="two" key={range}>
         <Bars title="Steps" data={data} k="steps" goal={user.steps_goal} unit="steps" />
         <Bars title="Calories eaten" data={data} k="kcal" goal={user.calorie_goal} unit="kcal" />
         <Bars title="Minutes trained" data={data} k="minutes" unit="min" />
+        {data.some((d) => d.sleep > 0) && <Bars title="Sleep" data={data} k="sleep" unit="hours" fmt={hours} />}
         <Weight weights={stats.weights} onLog={() => setWeigh(true)} />
       </div>
       <BudgetCheck {...ctx} />

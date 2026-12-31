@@ -39,6 +39,17 @@ Write down the phone model, the Android version and any test that failed.
 
 If steps stop when the app is closed, your phone is probably saving battery. Open **Settings > Apps > Sovereign > Battery** and choose **Unrestricted**. This is common on Xiaomi, Oppo, Vivo, Realme, OnePlus and Samsung phones. Some also have an **Autostart** setting, which should be on. If you force stop the app, counting stays off until you open it again.
 
+## Reminders and the widget
+
+- **Reminders:** open Settings in Sovereign and turn on **Water**, **Meals** or **Workout** under Reminders. Allow notifications when asked. They can come several minutes late. If they do not come at all, set the battery option above to **Unrestricted**.
+- **Widget:** hold an empty spot on the home screen, tap **Widgets**, find Sovereign and drag it out. With app lock on, it shows no numbers.
+
+To check them on a real phone:
+
+- [ ] Set a meal reminder a few minutes ahead, close the app and lock the phone. It should come within about 15 minutes.
+- [ ] Restart the phone. The next reminder should still come.
+- [ ] Log a glass of water. The widget should show it at once.
+
 ## Move from version 1.0.0
 
 Version 1.0.0 was signed with a test key. Newer versions use a private key, so Android refuses to install them over 1.0.0. You need to do this once:

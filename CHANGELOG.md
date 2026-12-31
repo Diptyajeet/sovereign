@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (1.8.0)
+
+### Added
+
+- Sleep log: when you went to bed, when you got up and how you felt, with a chart on the Progress page
+- A summary of your last seven full days next to the seven before. Days without entries are left out, not counted as zero.
+- Android: reminders for water, meals and workouts. Water reminders stop once you reach your goal, and workout reminders keep to your training days.
+- Android: a home screen widget with today's steps, water and calories. It shows no numbers while app lock is on.
+
 ## 1.7.0 - 2027-01-01
 
 ### Added

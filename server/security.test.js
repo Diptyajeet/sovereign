@@ -347,6 +347,6 @@ test('security headers are sent, and match what Vercel sends for static files', 
 });
 test('the Android app\'s copies of shared files are identical', () => {
   const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  for (const [web, phone] of [['../shared/exercises.js', 'exercises.js'], ['../shared/goals.js', 'goals.js'], ['../shared/foods.js', 'foods.js'], ['../shared/diet.js', 'diet.js'], ['../shared/records.js', 'records.js'], ['../shared/lifts.js', 'lifts.js']]) assert.equal(read(`../android-app/shared/${phone}`), read(web), phone);
-  for (const f of ['Budget.jsx', 'Meals.jsx', 'MealPlan.jsx', 'Routines.jsx']) assert.equal(read(`../android-app/src/${f}`), read(`../src/${f}`), f);
+  for (const [web, phone] of [['../shared/exercises.js', 'exercises.js'], ['../shared/goals.js', 'goals.js'], ['../shared/foods.js', 'foods.js'], ['../shared/diet.js', 'diet.js'], ['../shared/records.js', 'records.js'], ['../shared/lifts.js', 'lifts.js'], ['../shared/summary.js', 'summary.js']]) assert.equal(read(`../android-app/shared/${phone}`), read(web), phone);
+  for (const f of ['Budget.jsx', 'Meals.jsx', 'MealPlan.jsx', 'Routines.jsx', 'Sleep.jsx']) assert.equal(read(`../android-app/src/${f}`), read(`../src/${f}`), f);
 });

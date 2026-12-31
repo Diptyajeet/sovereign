@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 /** Raise this whenever a kind is added or its rules change, so phones fetch what an older version had to skip. */
-export const RECORDS_VERSION = 2;
+export const RECORDS_VERSION = 3;
 
 const Uid = z.string().regex(/^[0-9a-f]{32}$/);
 const Me = z.literal('me');
@@ -18,6 +18,7 @@ export const FoodItem = z.object({
 const Day = z.number().int().min(0).max(6);
 /** A built-in exercise by its ID, or one of the person's own by name. */
 const Move = z.object({ ex: z.string().regex(/^[a-z-]{0,20}$/).default(''), name: z.string().trim().min(1, 'Name the exercise.').max(40), mode: z.enum(['reps', 'time']) });
+const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const Kg = z.number().min(0).max(1000);
 export const KINDS = {
   activity: { key: Me, max: 1, value: z.object({ level: z.enum(['sitting', 'light', 'active', 'very']) }) },
@@ -36,6 +37,8 @@ export const KINDS = {
   routine: { key: Uid, max: 40, value: z.object({ name: z.string().trim().min(1, 'Name the routine.').max(40), items: z.array(Move.extend({ sets: z.number().int().min(1).max(10), amount: z.number().int().min(1).max(3600), kg: Kg })).min(1, 'Add at least one exercise.').max(15) }) },
   week: { key: Me, max: 1, value: z.object({ days: z.array(z.object({ day: Day, routine: z.string().regex(/^([0-9a-f]{32}|r-[a-z]{1,20})$/) })).max(7) }) },
   lift: { key: Uid, max: 3000, long: true, value: z.object({ date: DateKey, name: z.string().trim().min(1).max(40), items: z.array(Move.extend({ sets: z.array(z.object({ n: z.number().int().min(1).max(7200), kg: Kg })).min(1).max(10) })).min(1).max(15) }) },
+  // One night, under the date of waking up.
+  sleep: { key: DateKey, max: 4000, long: true, value: z.object({ bed: Time, up: Time, felt: z.number().int().min(1).max(5).optional() }).refine((s) => s.bed !== s.up, 'Choose two different times.') },
   meal: { key: Uid, max: 100, value: z.object({ name: z.string().trim().min(1, 'Name the meal.').max(60), items: z.array(FoodItem).min(1).max(20) }) },
 };
 

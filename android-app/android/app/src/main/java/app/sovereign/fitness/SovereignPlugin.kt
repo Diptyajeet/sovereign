@@ -20,6 +20,7 @@ import android.view.WindowManager
 import androidx.activity.result.ActivityResult
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -165,12 +166,27 @@ class SovereignPlugin : Plugin(), SensorEventListener {
         call.resolve(status())
     }
     @PluginMethod fun disableSteps(call: PluginCall) { watch(false); if (store.health) store.leaveHealth(); store.enabled = false; Steps.stop(context); call.resolve(status()) }
-    @PluginMethod fun clearSteps(call: PluginCall) { watch(false); store.clear(); Steps.stop(context); call.resolve() }
+    @PluginMethod fun clearSteps(call: PluginCall) { watch(false); store.clear(); Steps.stop(context); Reminders.schedule(context); DayWidget.update(context); call.resolve() }
     @PluginMethod fun setGoal(call: PluginCall) {
-        store.setGoal(call.getInt("goal", 0)!!, call.getInt("manual", 0)!!, call.getString("date", "")!!)
+        fun n(key: String) = call.getInt(key, 0)!!
+        store.setGoal(n("goal"), n("manual"), Day(call.getString("date", "")!!, n("water"), n("waterGoal"), n("kcal"), n("kcalGoal"), call.getBoolean("trained", false)!!))
+        DayWidget.update(context)
         if (StepService.running) context.startService(Intent(context, StepService::class.java).setAction(StepService.REFRESH))
         call.resolve()
     }
+
+    // ---- Reminders
+    private fun reminders() = JSObject().put("text", store.remindText).put("allowed", Reminders.allowed(context))
+    @PluginMethod fun reminders(call: PluginCall) = call.resolve(reminders())
+    /** Asks to show notifications when a reminder is on, unless the app is only bringing the times up to date. */
+    @PluginMethod fun setReminders(call: PluginCall) {
+        val times = call.getArray("times") ?: JSArray()
+        if (!store.setReminders(call.getString("text", "")!!, times)) return call.reject("The reminders could not be saved just now. Try again.")
+        Reminders.schedule(context)
+        val ask = times.length() > 0 && !call.getBoolean("quiet", false)!! && Build.VERSION.SDK_INT >= 33 && getPermissionState("notes").let { it != PermissionState.GRANTED && it != PermissionState.DENIED }
+        if (ask) requestPermissionForAlias("notes", call, "remindersAnswered") else call.resolve(reminders())
+    }
+    @PermissionCallback fun remindersAnswered(call: PluginCall) = call.resolve(reminders())
 
     /** While the app is on screen, read the counter without the battery-saving delay. */
     private fun watch(on: Boolean) {
@@ -191,7 +207,7 @@ class SovereignPlugin : Plugin(), SensorEventListener {
         val on = call.getBoolean("on", false)!!
         activity.runOnUiThread {
             (activity as MainActivity).confirm(context.getString(if (on) R.string.lock_turn_on else R.string.lock_turn_off)) { ok ->
-                if (ok) { AppLock.set(context, on); (activity as MainActivity).hideFromRecents() }
+                if (ok) { AppLock.set(context, on); DayWidget.update(context); (activity as MainActivity).hideFromRecents() }
                 call.resolve(lockStatus())
             }
         }

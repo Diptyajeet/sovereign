@@ -10,11 +10,15 @@ import java.security.GeneralSecurityException
 import java.time.ZoneId
 import java.util.TreeMap
 import java.util.concurrent.CopyOnWriteArraySet
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
 /** Everything here is health data, so it is saved encrypted. Only the on/off choice is plain. */
-private class Saved(val ledger: StepLedger, var goal: Int, var manual: Int, var manualDate: String, var healthSince: String = "", var healthBefore: Int = 0)
+/** What the app last said about its day, for the widget and reminders. */
+data class Day(val date: String = "", val water: Int = 0, val waterGoal: Int = 0, val kcal: Int = 0, val kcalGoal: Int = 0, val trained: Boolean = false)
+
+private class Saved(val ledger: StepLedger, var goal: Int, var manual: Int, var manualDate: String, var healthSince: String = "", var healthBefore: Int = 0, var day: Day = Day(), var remindText: String = "", var remindTimes: JSONArray = JSONArray())
 
 /** Keeps the ledger on the phone. The app, the background service and the periodic job all share it. */
 class StepStore private constructor(private val context: Context) {
@@ -47,7 +51,14 @@ class StepStore private constructor(private val context: Context) {
 
     /** What the notification shows besides the counted steps. Typed steps only apply to their own day. */
     val goal get() = synchronized(this) { open()?.goal ?: 0 }
-    fun setGoal(goal: Int, manual: Int, date: String) { synchronized(this) { open()?.let { it.goal = goal; it.manual = manual; it.manualDate = date; write(it) } } }
+    fun setGoal(goal: Int, manual: Int, day: Day) { synchronized(this) { open()?.let { it.goal = goal; it.manual = manual; it.manualDate = day.date; it.day = day; write(it) } } }
+    /** Today as the app last saw it. On a new day nothing is logged yet, and the goals carry over. */
+    val day: Day get() = synchronized(this) { val d = open()?.day ?: Day(); if (d.date == today()) d else Day(today(), waterGoal = d.waterGoal, kcalGoal = d.kcalGoal) }
+
+    /** The reminder settings as the interface wrote them, and the times that follow from them. */
+    val remindText: String get() = synchronized(this) { open()?.remindText ?: "" }
+    val reminders: List<Reminder> get() = synchronized(this) { remindersFrom(open()?.remindTimes ?: JSONArray()) }
+    fun setReminders(text: String, times: JSONArray): Boolean = synchronized(this) { val s = open() ?: return false; s.remindText = text; s.remindTimes = times; write(s); true }
 
     fun today(): String = StepLedger.dayOf(System.currentTimeMillis(), ZoneId.systemDefault()).toString()
     fun totalToday(): Int = synchronized(this) {
@@ -83,7 +94,8 @@ class StepStore private constructor(private val context: Context) {
 
     private fun seal(s: Saved): String {
         val o = JSONObject().put("days", JSONObject(s.ledger.days as Map<*, *>)).put("goal", s.goal).put("manual", s.manual).put("manualDate", s.manualDate)
-            .put("healthSince", s.healthSince).put("healthBefore", s.healthBefore)
+            .put("healthSince", s.healthSince).put("healthBefore", s.healthBefore).put("remindText", s.remindText).put("remindTimes", s.remindTimes)
+            .put("day", s.day.run { JSONObject().put("date", date).put("water", water).put("waterGoal", waterGoal).put("kcal", kcal).put("kcalGoal", kcalGoal).put("trained", trained) })
         s.ledger.last?.let { o.put("last", JSONObject().put("counter", it.counter).put("elapsed", it.elapsedMs).put("wall", it.wallMs).put("boot", it.boot)) }
         return Base64.encodeToString(vault.seal(o.toString()), Base64.NO_WRAP)
     }
@@ -93,7 +105,8 @@ class StepStore private constructor(private val context: Context) {
         val days = TreeMap<String, Int>()
         o.optJSONObject("days")?.let { d -> d.keys().forEach { days[it] = d.getInt(it) } }
         val last = o.optJSONObject("last")?.let { StepLedger.Reading(it.getLong("counter"), it.getLong("elapsed"), it.getLong("wall"), it.getInt("boot")) }
-        return Saved(StepLedger(days, last), o.optInt("goal"), o.optInt("manual"), o.optString("manualDate"), o.optString("healthSince"), o.optInt("healthBefore"))
+        val day = o.optJSONObject("day")?.run { Day(optString("date"), optInt("water"), optInt("waterGoal"), optInt("kcal"), optInt("kcalGoal"), optBoolean("trained")) } ?: Day()
+        return Saved(StepLedger(days, last), o.optInt("goal"), o.optInt("manual"), o.optString("manualDate"), o.optString("healthSince"), o.optInt("healthBefore"), day, o.optString("remindText"), o.optJSONArray("remindTimes") ?: JSONArray())
     }
 
     /** Null while the Keystore cannot be reached. Then nothing is written either, so the saved count stays safe. */

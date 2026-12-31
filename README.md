@@ -60,6 +60,7 @@ Before you sign up:
 - **Guided workouts** with animated figures, sets, timers and rests: 13 exercises and 3 routines
 - **Your own routines** with sets, reps and weights, a weekly plan, personal records and progress charts
 - **Meal plans** for a day or a week that fit your calories, protein, food type and allergies, with swaps and a shopping list. Built from plain rules, not AI.
+- **Sleep log** and a **weekly summary** that compares your last seven days with the seven before
 - **Food diary** with a built-in food list that includes Indian and Bengali dishes, saved meals, manual entries, and protein, carbs and fat
 - **Calorie target check** that compares your target with your real weight trend and suggests small steps. You decide.
 - **Photo calorie estimates** with Claude (optional). You check and edit every result before saving.
@@ -197,6 +198,7 @@ To use photo estimates in the Android app, see the last section of the [installa
 - **Food values:** Indian dishes come from the [Indian Nutrient Databank](https://github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-) (Vijayakumar et al., 2024), and [`shared/foods.js`](shared/foods.js) names the recipe for each. Other foods are typical values. Deep-fried breads such as luchi are left out, because the databank counts all of the frying oil.
 - **Meal plans:** each day is within 5% of your calorie target and reaches at least 90% of the protein target, or the app says that it does not. [`shared/diet.js`](shared/diet.js) lists the type and allergens of each food. This is general information, not medical advice. Always check labels if you have an allergy.
 - **Personal records:** a heavier weight counts first, then more reps. The one-rep estimate uses the Epley formula.
+- **Reminders and widget (Android only):** reminders can come several minutes late, because Android saves battery. With Health Connect as the step source, the widget's steps are as new as the last time the app was open.
 - **Android steps:** come from the phone's step counter. See [how steps are counted](android-app/README.md#how-steps-are-counted).
 
 All calorie figures are estimates. Sovereign is not a medical device and does not give medical advice.

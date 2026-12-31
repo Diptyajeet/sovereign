@@ -4,6 +4,7 @@ import Dais from './Dais.jsx';
 import Figure from './Figure.jsx';
 import { MacroBar } from './Food.jsx';
 import { addDays, dayLabel, fmtDate, num, plural, todayStr } from './lib.js';
+import { SleepCard } from './Sleep.jsx';
 import { about, plannedFor } from './Routines.jsx';
 import { findWorkout } from '../shared/exercises.js';
 import { Counting, countingState } from './Counting.jsx';
@@ -70,6 +71,7 @@ export default function Today(ctx) {
           <p className="burn"><Flame size={17} /> {plural(day.burned, 'kcal', 'kcal')} burned from steps and workouts (estimate)</p>
         </section>
       </div>
+      <SleepCard {...ctx} />
     </>
   );
 }
