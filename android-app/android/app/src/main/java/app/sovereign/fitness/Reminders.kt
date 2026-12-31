@@ -34,7 +34,7 @@ object Reminders {
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, at))
     }
     private fun prefs(c: Context) = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
-    /** After a restart or an update: shows what came due in between, then sets the next alarm. */
+    /** After a restart, an update or a clock change (Android often corrects the clock while starting): shows what came due, then sets the next alarm. */
     fun resume(c: Context) { try { prefs(c).getLong(PLANNED, 0).let { if (it > 0) fire(c, it) } } finally { schedule(c) } }
     private fun alarm(c: Context, at: Long) =
         PendingIntent.getBroadcast(c, 1, Intent(c, ReminderReceiver::class.java).putExtra(PLANNED, at), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
