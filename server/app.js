@@ -1,7 +1,9 @@
 import express from 'express';
 import { z } from 'zod';
-import { hashPassword, checkPassword, startSession, endSession, requireUser, limiter } from './auth.js';
+import { endSession, limiter, overHttps, requireUser } from './auth.js';
 import { signIn } from './signin.js';
+import { HEADERS, HSTS } from './headers.js';
+import { returnPhoto, takePhoto } from './photo-limits.js';
 import { analyzeMeal, FoodAIError } from './food-ai.js';
 import { searchFoods } from './foods.js';
 import { ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
@@ -18,12 +20,6 @@ const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
 }, 'That date is not available.');
 
 const WORKOUT_IDS = ALL_WORKOUTS.map((w) => w.id);
-const Register = z.object({
-  name: z.string().trim().min(1, 'Enter your name.').max(40),
-  email: z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address.')).pipe(z.string().max(200)),
-  password: z.string().min(8, 'Use at least 8 characters for your password.').max(200),
-});
-const Login = z.object({ email: z.string().trim().max(200), password: z.string().max(200) });
 const Profile = z.object({
   name: z.string().trim().min(1).max(40),
   sex: z.enum(['male', 'female', 'unspecified']),
@@ -67,18 +63,18 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
   app.disable('x-powered-by');
   if (process.env.VERCEL) app.set('trust proxy', true); // Vercel overwrites X-Forwarded-For, so callers cannot fake it.
   app.use((_req, res, next) => {
-    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });
+    res.set(HEADERS);
+    if (overHttps()) res.set(...HSTS);
     next();
   });
   app.use('/api/food/analyze', express.json({ limit: '8mb' }));
   app.use(express.json({ limit: '100kb' }));
 
   const auth = requireUser(db);
-  const authLimit = limiter(db, 'auth', 20, 10 * 60_000, (r) => r.ip);
   const photoLimit = limiter(db, 'photo', 40, 60 * 60_000, (r) => r.user.id);
 
   const publicUser = ({ pass, created_at, ...u }) => ({
-    ...u, has_password: !!pass, onboarded: !!u.onboarded, training_days: JSON.parse(u.training_days), favorites: JSON.parse(u.favorites),
+    ...u, has_password: !!pass, verified: !!u.verified, two_step: !!u.two_step, onboarded: !!u.onboarded, training_days: JSON.parse(u.training_days), favorites: JSON.parse(u.favorites),
   });
   const goalsFor = (u, date) => ({
     steps_goal: u.steps_goal, water_goal: u.water_goal, calorie_goal: u.calorie_goal,
@@ -115,24 +111,7 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
   const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
 
   // ---- Account
-  app.post('/api/auth/register', authLimit, route(async (req, res) => {
-    const b = parse(Register, req.body);
-    const pass = await hashPassword(b.password);
-    const u = await db.get('INSERT INTO users (email, name, pass) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING *', b.email, b.name, pass);
-    if (!u) throw fail(409, 'An account with this email already exists. Sign in instead.');
-    await startSession(db, res, u.id);
-    return publicUser(u);
-  }));
-  app.post('/api/auth/login', authLimit, route(async (req, res) => {
-    const b = parse(Login, req.body);
-    const u = await db.get('SELECT * FROM users WHERE email = ?', b.email);
-    if (!(await checkPassword(b.password, u?.pass))) throw fail(401, 'That email and password do not match.');
-    await startSession(db, res, u.id);
-    return publicUser(u);
-  }));
-  app.post('/api/auth/logout', route(async (req, res) => { await endSession(db, req, res); }));
-
-  const { open, account } = signIn(db, { route, fail, publicUser, authLimit, ...services });
+  const { open, account, authLimit, confirmPassword, shown } = signIn(db, { route, fail, publicUser, ...services });
   app.use('/api/auth', open);
 
   app.use('/api', auth, account);
@@ -149,17 +128,18 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
       g.steps_goal, g.workout_goal, g.water_goal, g.calorie_goal, id, b.today]];
     if (!req.user.onboarded || req.user.weight_kg !== b.weight_kg) writes.push([SAVE_WEIGHT, id, b.today, b.weight_kg]);
     await db.batch(writes);
-    return publicUser(u);
+    return shown(id);
   }));
   app.delete('/api/account', authLimit, route(async (req, res) => {
     // Accounts made with Google or Apple have no password, so they confirm with their email address.
     const b = parse(z.object({ password: z.string().max(200).default(''), email: z.string().max(200).default('') }), req.body);
-    if (req.user.pass && !(await checkPassword(b.password, req.user.pass))) throw fail(403, 'That password is not right.');
+    await confirmPassword(req.user, b.password);
     if (!req.user.pass && b.email.trim().toLowerCase() !== req.user.email.toLowerCase()) throw fail(403, 'That email address does not match this account.');
     await endSession(db, req, res);
     // Named one by one, because a hosted database may not apply ON DELETE CASCADE.
     await db.batch([
-      ...['sessions', 'tokens', 'passkeys', 'identities', 'days', 'workouts', 'foods', 'weights'].map((t) => [`DELETE FROM ${t} WHERE user_id = ?`, req.user.id]),
+      ['UPDATE photo_uses SET user_id = NULL WHERE user_id = ?', req.user.id], // the count stays, without the person
+      ...['sessions', 'devices', 'tokens', 'two_step', 'recovery_codes', 'passkeys', 'identities', 'days', 'workouts', 'foods', 'weights'].map((t) => [`DELETE FROM ${t} WHERE user_id = ?`, req.user.id]),
       ['DELETE FROM users WHERE id = ?', req.user.id],
     ]);
   }));
@@ -204,7 +184,19 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
 
   // ---- Food
   app.get('/api/foods/search', route((req) => searchFoods(String(req.query.q ?? '').slice(0, 60))));
-  app.post('/api/food/analyze', photoLimit, route((req) => analyze(parse(Photo, req.body))));
+  app.post('/api/food/analyze', photoLimit, route(async (req) => {
+    const photo = parse(Photo, req.body);
+    if (!req.user.verified) throw new FoodAIError('verify_email', 'Confirm your email in Settings to use photo estimates. You can still add food by name.', 403);
+    const { id, full } = await takePhoto(db, req.user.id);
+    if (full) {
+      throw new FoodAIError('photo_limit', full === 'user' ? 'You have used all your photo estimates for today. You can still search for food or add it by hand.'
+        : 'Photo estimates have reached the limit for the whole site. You can still search for food or add it by hand.', 429);
+    }
+    try { return await analyze(photo); } catch (e) {
+      if (['not_configured', 'no_credit', 'busy', 'offline'].includes(e.code)) await returnPhoto(db, id);
+      throw e;
+    }
+  }));
 
   // ---- Progress
   app.post('/api/weight', route(async (req) => {
@@ -266,12 +258,14 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
     };
   }));
   app.get('/api/export', route(async (req, res) => {
-    const [days, workouts, foods, weights] = (await db.batch(['days', 'workouts', 'foods', 'weights']
-      .map((t) => [`SELECT * FROM ${t} WHERE user_id = ? ORDER BY date`, req.user.id])))
-      .map((rows) => rows.map(({ user_id, ...r }) => r));
+    const [days, workouts, foods, weights, devices, photos] = (await db.batch([
+      ...['days', 'workouts', 'foods', 'weights'].map((t) => [`SELECT * FROM ${t} WHERE user_id = ? ORDER BY date`, req.user.id]),
+      ['SELECT name, created, seen FROM devices WHERE user_id = ? ORDER BY created', req.user.id],
+      ['SELECT day, COUNT(*) AS estimates FROM photo_uses WHERE user_id = ? GROUP BY day ORDER BY day', req.user.id],
+    ])).map((rows) => rows.map(({ user_id, ...r }) => r));
     res.set('Content-Disposition', 'attachment; filename="sovereign-export.json"');
     const { id, ...profile } = publicUser(req.user);
-    return { profile, days, workouts, foods, weights };
+    return { profile, days, workouts, foods, weights, devices, photos };
   }));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
