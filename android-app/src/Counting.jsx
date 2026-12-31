@@ -6,7 +6,7 @@ import { phone } from './lib.js';
 const WHY = {
   none: ['This phone has no step sensor', 'You can still type in steps from a watch, or use the walk timer.'],
   blocked: ['Android is blocking step counting', 'Open app settings, choose Permissions, then Physical activity, and allow it. Until then you can type steps in.'],
-  off: ['Let your phone count your steps', 'It counts all day, even with the app closed. A small notification shows your total. Your steps never leave this phone.'],
+  off: ['Let your phone count your steps', 'It counts all day, even with the app closed. A small notification shows your total. Your steps stay on this phone unless you turn on sync.'],
   on: ['Your phone is counting', 'Steps are added by themselves, even with the app closed.'],
 };
 export const countingState = (s) => (!s?.sensor ? 'none' : s.enabled ? 'on' : s.permission === 'blocked' ? 'blocked' : 'off');

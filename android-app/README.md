@@ -1,13 +1,17 @@
 # Sovereign for Android
 
-The Sovereign fitness app as an installable Android app. It works offline and keeps all data on the phone. To install it, see [INSTALL.md](INSTALL.md).
+The Sovereign fitness app as an installable Android app. It works offline and keeps all data on the phone, unless the user turns on sync. To install it, see [INSTALL.md](INSTALL.md).
 
 ## How it fits together
 
 - `src/`: the React interface, adapted from the web app
 - `src/engine.js`: all data and rules (goals, streaks, history, backup). It replaces the web app's server and answers the same calls.
 - `src/locked-backup.js`: password-protected backups
-- `src/photo.js`, `src/address.js`: optional photo estimates through the web app's server
+- `src/state.js`: small rules shared by the engine and sync
+- `src/sync-state.js`: which changes wait to be sent, storing the server's answer, and joining two diaries
+- `src/sync-loop.js`, `src/sync.js`: the sync rounds, signing in, and when to sync. `server/sync.test.js` in the web app tests this code against the real server.
+- `src/server.js`, `src/address.js`: calls to a Sovereign server
+- `src/photo.js`: optional photo estimates through the web app's server
 - `shared/`: exercises, goal rules and foods, copied from the web app
 - `android/app/src/main/java/app/sovereign/fitness/`
   - `StepLedger.kt`: turns the phone's step counter into steps per day, including restarts and midnight. Plain Kotlin with no Android code.
@@ -89,6 +93,10 @@ The phone must be on the same Wi-Fi. If Windows asks whether to let Node.js thro
 
 Capacitor 7 is used on purpose: it matches Android SDK 35. Newer versions need a newer SDK.
 
+## Test sync with a local server
+
+In a debug build, choose **Use your own Sovereign website** and enter the computer's address. From the emulator that is `http://10.0.2.2:4600`.
+
 ## Drive the stand-in step sensor
 
 ```
@@ -108,8 +116,8 @@ The first number is the starting point. Each later number adds the difference.
 
 ## Privacy
 
-No account, analytics or ads. The interface cannot reach the internet. The only network request is the optional photo estimate, sent to the address the user enters. Release builds accept only `https` addresses. The Claude key stays on the server and is never in the app.
+No analytics or ads, and no account needed. The interface cannot reach the internet. The only network requests are optional sync and photo estimates, sent to the website the user signs in to. Release builds accept only `https` addresses. The Claude key stays on the server and is never in the app.
 
-The diary, step history and photo login are encrypted with AES-256-GCM. The key is held in the Android Keystore and cannot be copied off the phone, so data is left out of Google cloud backups and of direct phone-to-phone transfer. Backup files are the way to move. With a password they are encrypted too (PBKDF2 with 600,000 rounds, then AES-256-GCM). Without one they are readable by anyone.
+The diary, step history and the logins for sync and photos are encrypted with AES-256-GCM. The key is held in the Android Keystore and cannot be copied off the phone, so data is left out of Google cloud backups and of direct phone-to-phone transfer. A backup or sync is the way to move. With a password they are encrypted too (PBKDF2 with 600,000 rounds, then AES-256-GCM). Without one they are readable by anyone.
 
 The app lock hides the app behind Android's own fingerprint, face or PIN check. It protects against someone holding your unlocked phone. It does not add a second layer of encryption.

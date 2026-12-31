@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Check, Download, Upload } from 'lucide-react';
 import { api, buzz, num, phone } from './lib.js';
@@ -7,6 +7,8 @@ import { Counting } from './Counting.jsx';
 import { PhotoSetup } from './PhotoSetup.jsx';
 import { BackupButton, RestoreButton } from './Backup.jsx';
 import { Lock } from './Lock.jsx';
+import { SyncSettings, useSync } from './Sync.jsx';
+import { stop } from './sync.js';
 import { Field, Segmented, Sheet, Stepper } from './ui.jsx';
 import Figure from './Figure.jsx';
 import { ALL_WORKOUTS } from '../shared/exercises.js';
@@ -116,12 +118,16 @@ export function Settings(ctx) {
   const [deleting, setDeleting] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
   const dirty = JSON.stringify(toPayload(f)) !== JSON.stringify(toPayload(toForm(user)));
+  // Goals changed on another device appear here, unless you are in the middle of changing them yourself.
+  const shown = useRef(user);
+  useEffect(() => { if (JSON.stringify(toPayload(f)) === JSON.stringify(toPayload(toForm(shown.current)))) setF(toForm(user)); shown.current = user; }, [user]);
+  const synced = useSync()?.on;
   const save = async (e) => {
     e.preventDefault(); setBusy(true);
     try { const u = await api('PUT', '/profile', toPayload(f)); setUser(u); setF(toForm(u)); toast('Goals saved', 'gold'); buzz('success'); } catch (err) { failed(err); }
     setBusy(false);
   };
-  const remove = async () => { try { await phone.clearSteps(); await api('DELETE', '/everything'); reset(); } catch (err) { failed(err); } };
+  const remove = async () => { try { if (synced) await stop(); await phone.clearSteps(); await api('DELETE', '/everything'); reset(); } catch (err) { failed(err); } };
   return (
     <>
       <header className="page-head"><h1>Goals and settings</h1></header>
@@ -133,14 +139,15 @@ export function Settings(ctx) {
         <AnimatePresence>{dirty && <motion.div className="savebar" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}><button type="button" className="btn" onClick={() => setF(toForm(user))}>Discard</button><button className="btn gold" disabled={busy}>Save goals</button></motion.div>}</AnimatePresence>
       </form>
       <section className="slab stack"><h2>Step counting</h2><Counting {...ctx}>Turn off</Counting></section>
+      <SyncSettings toast={toast} failed={failed} />
       <PhotoSetup {...ctx} />
       <Lock toast={toast} />
-      <section className="slab stack"><h2>Your data</h2><p>Everything is stored only on this phone, encrypted. If the phone is lost or the app is removed, it is gone, so save a backup now and then. A backup is also the only way to move to a new phone.</p>
+      <section className="slab stack"><h2>Your data</h2><p>{synced ? 'Your diary is stored encrypted on this phone, with a copy in your account. A backup now and then is still a good idea.' : 'Everything is stored only on this phone, encrypted. If the phone is lost or the app is removed, it is gone, so save a backup now and then. To move to a new phone, use a backup or sync.'}</p>
         <div className="row start"><BackupButton className="btn" toast={toast}><Download size={17} /> Save a backup</BackupButton><RestoreButton className="btn" toast={toast} warn onDone={(u) => { setUser(u); setF(toForm(u)); }}><Upload size={17} /> Restore</RestoreButton><button className="btn danger" onClick={() => setDeleting(true)}>Delete everything</button></div>
         <p className="note">Version {__APP_VERSION__}</p>
       </section>
       <Sheet open={deleting} onClose={() => setDeleting(false)} title="Delete everything?">
-        <p>This permanently deletes your goals, history and counted steps from this phone. It cannot be undone. Save a backup first if you want a copy.</p>
+        <p>This permanently deletes your goals, history and counted steps from this phone. It cannot be undone. Save a backup first if you want a copy.{synced ? ' Sync stops, and your account keeps its copy. To delete that too, use the website’s Settings.' : ''}</p>
         <button className="btn danger wide" onClick={remove}>Delete everything</button><button className="btn wide" onClick={() => setDeleting(false)}>Keep my data</button>
       </Sheet>
     </>

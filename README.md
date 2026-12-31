@@ -71,13 +71,22 @@ The leaderboard is a "coming soon" page. No ranking or sharing exists yet.
 | | Web app | Android app |
 | --- | --- | --- |
 | Location | repository root | [`android-app/`](android-app/) |
-| Account | email and password, passkey, Google or Apple | none |
-| Data | Turso database on the live site, or a SQLite file on your own computer | one encrypted file on the phone |
+| Account | email and password, passkey, Google or Apple | none needed; optional for sync |
+| Data | Turso database on the live site, or a SQLite file on your own computer | one encrypted file on the phone, plus a copy in your account if you turn on sync |
 | Steps | typed in, or estimated by a walk timer | counted by the phone, or typed in |
-| Works offline | needs its server | yes, except photo estimates |
+| Works offline | needs its server | yes, except photo estimates. Sync catches up later. |
 | Photo estimates | through the server | through your web app's server |
 
-The two apps do not sync with each other.
+### Sync between them
+
+Sync is optional and off until you turn it on in the Android app's Settings. The phone keeps its full diary and works offline either way.
+
+- **You decide first.** The app explains that your health data will be stored online, shows how many entries each side has and what joining them will do, and offers a backup. Nothing is uploaded before you agree.
+- **Edits:** if the same thing was changed in two places, the latest change wins, using the server's time.
+- **Deletions** are remembered, so an entry you delete does not come back from another device.
+- **Steps:** each phone's counted steps are stored separately. A day uses the highest count, never the sum, because two phones may have counted the same walk. Typed steps are added to it.
+- **Water** is one number per day. If two devices change it while offline, the later number is kept.
+- **Stopping** leaves the diary on the phone and in the account.
 
 ## Install on Android
 
@@ -117,6 +126,7 @@ All settings are optional. Copy `.env.example` to `.env` to change them.
 | `TWO_STEP_KEY` | none | Turns on two-step login. 32 random bytes as 64 hex characters; `.env.example` has a command that makes one. Keep a copy. |
 | `PHOTO_DAILY_PER_USER` | `10` | Photo estimates one person can make in a day. `0` switches them off. |
 | `PHOTO_DAILY_SITE`, `PHOTO_MONTHLY_SITE` | `50`, `500` | Photo estimates the whole site can make in a day and a month |
+| `SYNC` | on | Set to `off` to pause sync with the Android app. Phones keep everything and catch up later. |
 | `SIGNUPS` | on | Set to `off` to pause new accounts. Existing ones still work. |
 | `DB_FILE` | `data/sovereign.db` | Location of the database |
 
@@ -198,6 +208,7 @@ flowchart LR
   end
   B -. photo estimates .-> H[Claude]
   D -. photo estimates .-> B
+  E <-. optional sync .-> B
 ```
 
 | Part | Tools |
@@ -227,7 +238,7 @@ flowchart LR
 
 ```bash
 npm run dev     # web app with live reload on http://localhost:5173
-npm test        # API tests
+npm test        # API and sync tests
 npm run test:rollback   # checks that the previous version works on an upgraded database
 ```
 
@@ -235,7 +246,7 @@ For the Android app, see [`android-app/README.md`](android-app/README.md). To ma
 
 ## Privacy and security
 
-- On the live site, your email address, profile and diary are stored in the project's Turso database, which the site's owner can access. To keep them to yourself, run your own copy or use the Android app.
+- On the live site, your email address, profile and diary are stored in the project's Turso database, which the site's owner can access. To keep them to yourself, run your own copy, or use the Android app without sync.
 - The live site's [privacy policy](https://sovereign-fitness.vercel.app/privacy.html) comes from `privacy.html`. If you host your own copy, change it to describe yours.
 - No analytics, ads or trackers in either app.
 - Web passwords are salted and hashed with scrypt. Sessions use HTTP-only cookies, and only a hash of each session token is stored.
@@ -243,7 +254,9 @@ For the Android app, see [`android-app/README.md`](android-app/README.md). To ma
 - Sign-in, reset and photo requests are rate limited. Repeated wrong passwords for one account make the next try wait longer.
 - Two-step login secrets are encrypted with a key kept outside the database. Recovery codes are stored only as hashes.
 - A strict Content Security Policy stops the pages from loading or running anything from other sites.
-- The Android app has no account. Its data is encrypted on the phone and left out of Google cloud backups. Backup files can have a password.
+- The Android app needs no account. If you turn on sync, a copy of your profile and diary, and the steps counted by each phone, are stored in your account's database. Export and account deletion on the website include them. Without sync, they never leave the phone.
+- Sync uses your password once to sign in and does not keep it. The phone appears in your list of signed-in devices, where you can sign it out.
+- The Android app's data is encrypted on the phone and left out of Google cloud backups. Backup files can have a password.
 - The Claude key is never sent to the browser or included in the Android app.
 
 Never commit `.env` or `data/`. Both are ignored by Git. To report a security problem, see [`SECURITY.md`](SECURITY.md).
@@ -255,6 +268,8 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 - Accounts with two-step login cannot be used for photo estimates in the Android app yet.
 - Google sign-in and password reset emails work with real accounts on the live site. Apple sign-in has only been tested with stand-in replies.
 - The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones still needs testing.
+- To sync, an account needs a password. If you signed up with Google, Apple or a passkey, set one first with **Forgot password**.
+- Sync has been tested on the emulator and with simulated phones, not yet between two physical phones.
 - Photo estimates in the Android app have been tested only with a stand-in reply.
 - Some phones stop background apps to save battery, which can pause step counting. The installation guide explains the setting to change.
 - App lock has been tested with a PIN on the emulator. Fingerprint and face still need testing on a physical phone.

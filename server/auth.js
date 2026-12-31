@@ -30,6 +30,7 @@ const setCookie = (res, token) => res.cookie(COOKIE, token, { ...cookieOptions()
 
 /** A readable name for a browser, such as "Chrome on Windows". Nothing else about the device is kept. */
 export function deviceName(agent = '') {
+  if (/^Sovereign app/.test(agent)) return 'Sovereign app on Android';
   const pick = (list) => list.find(([, test]) => test.test(agent))?.[0];
   const browser = pick([['Edge', /Edg/], ['Opera', /OPR\//], ['Samsung Internet', /SamsungBrowser/], ['Firefox', /Firefox|FxiOS/], ['Chrome', /Chrome|CriOS/], ['Safari', /Safari/]]);
   const system = pick([['Android', /Android/], ['iPhone', /iPhone/], ['iPad', /iPad/], ['Windows', /Windows/], ['Mac', /Mac OS X/], ['ChromeOS', /CrOS/], ['Linux', /Linux/]]);

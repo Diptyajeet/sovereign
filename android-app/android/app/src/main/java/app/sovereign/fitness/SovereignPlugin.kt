@@ -47,7 +47,7 @@ class SovereignPlugin : Plugin(), SensorEventListener {
     private lateinit var store: StepStore
     private lateinit var diary: SealedFile
     private var unreadable = false
-    private val network = Executors.newSingleThreadExecutor()
+    private val network = Executors.newFixedThreadPool(2) // so a slow photo does not hold up sync
     private var insets = JSObject()
     private val changed: () -> Unit = { notifyListeners("steps", JSObject()) }
 
@@ -181,7 +181,7 @@ class SovereignPlugin : Plugin(), SensorEventListener {
         call.resolve()
     }
 
-    // ---- Photo estimates
+    // ---- Photo estimates and sync
     /** Camera shots pass through a private folder. Nothing in it is kept. */
     @PluginMethod fun clearPhotos(call: PluginCall) {
         context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)?.listFiles()?.forEach { it.delete() }
@@ -195,8 +195,8 @@ class SovereignPlugin : Plugin(), SensorEventListener {
             var c: HttpURLConnection? = null
             try {
                 c = url.openConnection() as HttpURLConnection
-                c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 8000; c.readTimeout = 200_000; c.instanceFollowRedirects = false
-                c.setRequestProperty("Content-Type", "application/json")
+                c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 8000; c.readTimeout = call.getInt("wait", 40)!! * 1000; c.instanceFollowRedirects = false
+                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("User-Agent", "Sovereign app (Android)")
                 if (!cookie.isNullOrEmpty()) c.setRequestProperty("Cookie", "sovereign_session=$cookie")
                 c.setFixedLengthStreamingMode(body.size); c.outputStream.use { it.write(body) }
                 val status = c.responseCode

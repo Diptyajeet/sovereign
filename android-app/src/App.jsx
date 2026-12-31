@@ -4,6 +4,7 @@ import { App as Shell } from '@capacitor/app';
 import { ChartColumn, Dumbbell, Sun, Trophy, Utensils } from 'lucide-react';
 import { api, buzz, phone, todayStr, plural } from './lib.js';
 import { goBack } from './back.js';
+import { syncNow, watchSync } from './sync.js';
 import { GoldLeaf, Toasts } from './ui.jsx';
 import Welcome from './Welcome.jsx';
 import { RestoreButton } from './Backup.jsx';
@@ -103,6 +104,15 @@ export default function App() {
   }, [sync]);
 
   const ready = user?.onboarded;
+  // With sync on, catch up when the app opens, when it comes back, when the internet returns, and every five minutes.
+  useEffect(() => {
+    if (!ready) return undefined;
+    const go = () => { if (!document.hidden) syncNow(); };
+    go();
+    const i = setInterval(go, 300_000); window.addEventListener('online', go); document.addEventListener('visibilitychange', go);
+    const off = watchSync((_s, got) => { if (got) api('GET', '/me').then(setUser).catch(failed); });
+    return () => { clearInterval(i); window.removeEventListener('online', go); document.removeEventListener('visibilitychange', go); off(); };
+  }, [ready, failed]);
   useEffect(() => {
     if (!ready) return undefined;
     let on = true;
@@ -125,7 +135,7 @@ export default function App() {
       {bootError.code !== 'damaged' && <button className="btn gold" onClick={boot}>Try again</button>}
       {(bootError.code === 'damaged' || bootError.code === 'busy') && <><RestoreButton className={bootError.code === 'busy' ? 'btn' : 'btn gold'} toast={toast} onDone={boot}>Restore from a backup file</RestoreButton><button className="btn danger" onClick={() => api('DELETE', '/everything').then(boot, failed)}>Erase it and start again</button></>}<Toasts items={toasts} /></div>);
   if (!user) return <Waiting />;
-  if (!user.name) return <><Welcome toast={toast} onName={(name) => setUser({ ...user, name })} onRestored={setUser} /><Toasts items={toasts} /></>;
+  if (!user.name) return <><Welcome toast={toast} onName={(name) => setUser({ ...user, name })} onRestored={setUser} onSynced={boot} /><Toasts items={toasts} /></>;
   if (!user.onboarded) return <><Onboarding user={user} onDone={(u) => { setUser(u); live.current.ready = true; sync(); }} onExit={() => setUser({ ...user, name: '' })} {...shared} /><Toasts items={toasts} /></>;
   if (!day) return <Waiting />;
 

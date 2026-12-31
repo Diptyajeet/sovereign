@@ -5,6 +5,7 @@ import { signIn } from './signin.js';
 import { HEADERS, HSTS } from './headers.js';
 import { returnPhoto, takePhoto } from './photo-limits.js';
 import { analyzeMeal, FoodAIError } from './food-ai.js';
+import { syncOn, syncer } from './sync.js';
 import { searchFoods } from './foods.js';
 import { ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
 import { progressOf } from '../shared/goals.js';
@@ -36,15 +37,14 @@ const Profile = z.object({
   today: DateStr,
 });
 const grams = z.number().min(0).max(1000).default(0);
-const Foods = z.object({
-  meal: z.enum(['Breakfast', 'Lunch', 'Dinner', 'Snack']),
-  source: z.enum(['photo', 'search', 'manual']),
-  items: z.array(z.object({
-    name: z.string().trim().min(1, 'Name the food.').max(80),
-    portion: z.string().trim().max(80).default(''),
-    kcal: z.number().min(0).max(5000), protein: grams, carbs: grams, fat: grams,
-  })).min(1).max(20),
+const Meal = z.enum(['Breakfast', 'Lunch', 'Dinner', 'Snack']);
+const Source = z.enum(['photo', 'search', 'manual']);
+const Food = z.object({
+  name: z.string().trim().min(1, 'Name the food.').max(80),
+  portion: z.string().trim().max(80).default(''),
+  kcal: z.number().min(0).max(5000), protein: grams, carbs: grams, fat: grams,
 });
+const Foods = z.object({ meal: Meal, source: Source, items: z.array(Food).min(1).max(20) });
 const Workout = z.object({
   type: z.enum(WORKOUT_IDS),
   minutes: z.number().positive('Enter how many minutes it took.').max(600),
@@ -68,6 +68,7 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
     next();
   });
   app.use('/api/food/analyze', express.json({ limit: '8mb' }));
+  app.use('/api/sync', express.json({ limit: '500kb' }));
   app.use(express.json({ limit: '100kb' }));
 
   const auth = requireUser(db);
@@ -139,7 +140,7 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
     // Named one by one, because a hosted database may not apply ON DELETE CASCADE.
     await db.batch([
       ['UPDATE photo_uses SET user_id = NULL WHERE user_id = ?', req.user.id], // the count stays, without the person
-      ...['sessions', 'devices', 'tokens', 'two_step', 'recovery_codes', 'passkeys', 'identities', 'days', 'workouts', 'foods', 'weights'].map((t) => [`DELETE FROM ${t} WHERE user_id = ?`, req.user.id]),
+      ...['sessions', 'devices', 'tokens', 'two_step', 'recovery_codes', 'passkeys', 'identities', 'days', 'workouts', 'foods', 'weights', 'sync_log', 'step_counts', 'day_counted'].map((t) => [`DELETE FROM ${t} WHERE user_id = ?`, req.user.id]),
       ['DELETE FROM users WHERE id = ?', req.user.id],
     ]);
   }));
@@ -196,6 +197,13 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
       if (['not_configured', 'no_credit', 'busy', 'offline'].includes(e.code)) await returnPhoto(db, id);
       throw e;
     }
+  }));
+
+  // ---- Sync with the phone app
+  const sync = syncer(db, { DateStr, Profile, Workout, Food, Meal, Source, goalsFor });
+  app.post('/api/sync', limiter(db, 'sync', 600, 10 * 60_000, (r) => r.user.id), route((req) => {
+    if (!syncOn()) throw fail(503, 'Sync is paused on this website. Your phone keeps everything and will catch up later.');
+    return sync(req.user, req.body);
   }));
 
   // ---- Progress
@@ -258,14 +266,15 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
     };
   }));
   app.get('/api/export', route(async (req, res) => {
-    const [days, workouts, foods, weights, devices, photos] = (await db.batch([
+    const [days, workouts, foods, weights, devices, photos, counted_steps] = (await db.batch([
       ...['days', 'workouts', 'foods', 'weights'].map((t) => [`SELECT * FROM ${t} WHERE user_id = ? ORDER BY date`, req.user.id]),
       ['SELECT name, created, seen FROM devices WHERE user_id = ? ORDER BY created', req.user.id],
       ['SELECT day, COUNT(*) AS estimates FROM photo_uses WHERE user_id = ? GROUP BY day ORDER BY day', req.user.id],
+      ['SELECT date, device, steps FROM step_counts WHERE user_id = ? ORDER BY date, device', req.user.id],
     ])).map((rows) => rows.map(({ user_id, ...r }) => r));
     res.set('Content-Disposition', 'attachment; filename="sovereign-export.json"');
     const { id, ...profile } = publicUser(req.user);
-    return { profile, days, workouts, foods, weights, devices, photos };
+    return { profile, days, workouts, foods, weights, devices, photos, counted_steps };
   }));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));

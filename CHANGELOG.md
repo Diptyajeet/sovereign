@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (1.4.0)
+
+### Added
+
+- Optional sync between the Android app and a website account. It is off until you turn it on, and the app still works fully offline without an account.
+- Before the first upload, the app explains that health data will be stored online, shows what will be joined and offers a backup
+- Bring your diary to a new phone by signing in on the first screen
+- Export and account deletion on the website include the steps counted by each phone
+- Sync can be paused on the server with `SYNC=off`
+
+### Changed
+
+- The database gets new tables for sync. Nothing existing is changed, and earlier versions keep working with it.
+
 ## 1.3.0 - 2027-01-01
 
 Android app only.

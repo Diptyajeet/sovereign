@@ -24,6 +24,7 @@ Some problems do not need a rollback. Change the setting on Vercel, then deploy 
 | Problem | Setting |
 | --- | --- |
 | Photo estimates cost too much or fail | `PHOTO_DAILY_SITE=0` |
+| Sync misbehaves | `SYNC=off`. Phones keep everything and catch up when it is back. |
 | Too many fake accounts | `SIGNUPS=off` |
 | Emails fail | Remove `GMAIL_USER`. Reset links and email confirmation disappear until it is back. |
 
@@ -45,6 +46,13 @@ Settings are fixed into each deployment, so a rollback also brings back the sett
 - **Two-step login is not asked for.** Version 1.1.0 does not know about it, so a password alone is enough until the newer version is back.
 - Login delays for one account, email confirmation, the device list, and the photo limits per day and month are missing too. Version 1.1.0 still limits requests. Keep photo estimates off while it is live.
 
+### Going back from 1.4.0 to an earlier version
+
+- Phones cannot sync. The app says so, keeps working, and sends its changes when 1.4.0 is back.
+- Entries that came from a phone stay on the website and can be edited or deleted there. The database itself records those changes, so phones hear about them later and deleted entries stay deleted.
+- **Exports leave out the counted steps of each phone.** The daily totals are still included.
+- Deleting an account still removes everything sync stored.
+
 ## Database
 
 Restore a backup only if data was damaged, because everything saved after the backup is lost.
@@ -64,6 +72,11 @@ Android does not install a lower version over a higher one, and uninstalling del
 1. Do not uninstall. Save a backup in the app's Settings first, and check that the file exists.
 2. Build the last good code again as a **new** release with a higher `versionCode` and version, signed with the same key.
 3. Install it over the current app. The diary stays.
+
+### Going back from 1.4.0
+
+- Ask people to stop syncing first. The 1.3.0 code ignores sync, so edits made with it are not marked to be sent. New entries are found and sent once 1.4.0 is back, but changes to steps, water and goals from that time are not. Stopping sync and turning it on again joins them.
+- Backups keep the same format and still restore in 1.0.0 and 1.3.0.
 
 ### Going back from 1.3.0
 

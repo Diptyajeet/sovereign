@@ -7,6 +7,8 @@
  *   them by position and sends every `users` column to the browser. Put new data in a new table.
  * - Never edit a migration that has been released. Add another one.
  */
+import { SYNC_TABLES } from './sync-tables.js';
+
 const user = 'user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE';
 
 export const MIGRATIONS = [
@@ -91,6 +93,7 @@ export const MIGRATIONS = [
     END`,
     'CREATE TRIGGER session_deleted AFTER DELETE ON sessions BEGIN DELETE FROM devices WHERE token = OLD.token; END',
   ] },
+  { id: 3, name: 'sync with the phone app', sql: SYNC_TABLES },
 ];
 
 const TABLE = 'CREATE TABLE IF NOT EXISTS migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)';

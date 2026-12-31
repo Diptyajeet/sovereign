@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Field, Sheet } from './ui.jsx';
 import { api, phone, plural, todayStr } from './lib.js';
+import { signOut, syncStatus } from './sync.js';
 import { MIN_PASSWORD, isLocked, lockBackup, unlockBackup } from './locked-backup.js';
 
 /** Offers a password before saving, because the file holds a health diary. */
@@ -52,7 +53,9 @@ export function RestoreButton({ children, className, toast, onDone, warn }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const restore = async (data) => { try { const u = await api('POST', '/restore', data); setFile(null); toast('Backup restored', 'gold'); onDone(u); } catch (e) { setFile(null); toast(e.message, 'bad'); } };
+  const [synced, setSynced] = useState(false);
+  useEffect(() => { if (file) syncStatus().then((s) => setSynced(s.on)).catch(() => {}); }, [file]);
+  const restore = async (data) => { try { const key = await api('GET', '/sync/key').catch(() => null); const u = await api('POST', '/restore', data); signOut(key); setFile(null); toast('Backup restored', 'gold'); onDone(u); } catch (e) { setFile(null); toast(e.message, 'bad'); } };
   const use = (data) => { if (warn && data?.app === 'sovereign') setFile(data); else restore(data); };
   const pick = async (f) => {
     if (!f) return;
@@ -78,7 +81,7 @@ export function RestoreButton({ children, className, toast, onDone, warn }) {
         </form>
       </Sheet>
       <Sheet open={!!file} onClose={() => setFile(null)} title="Restore this backup?">
-        <p>It holds {plural(Object.keys(file?.days ?? {}).length, 'day')}, {plural(file?.workouts?.length ?? 0, 'workout')} and {plural(file?.foods?.length ?? 0, 'food entry', 'food entries')}. It replaces everything logged on this phone now, and that cannot be undone.</p>
+        <p>It holds {plural(Object.keys(file?.days ?? {}).length, 'day')}, {plural(file?.workouts?.length ?? 0, 'workout')} and {plural(file?.foods?.length ?? 0, 'food entry', 'food entries')}. It replaces everything logged on this phone now, and that cannot be undone.{synced ? ' Sync stops first, so your account does not change.' : ''}</p>
         <button className="btn gold wide" onClick={() => restore(file)}>Replace with the backup</button>
       </Sheet>
     </>

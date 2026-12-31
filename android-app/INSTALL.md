@@ -42,8 +42,22 @@ Later versions install over this one, and your data stays. Save a backup before 
 Your diary, step history and photo login are encrypted on the phone, with a key that cannot leave it. Removing the app deletes them.
 
 - **Backups:** tap your initial, then **Save a backup**. Choose a password so nobody else can read the file. Write the password down: if you forget it, nobody can open that backup.
-- **New phone:** Android's own phone-to-phone copy does not move the diary, because the key stays on the old phone. Save a backup, copy the file over, and restore it in the new app.
+- **New phone:** use [sync](#sync-with-the-website-optional) or a backup. Android's own phone-to-phone copy does not move the diary, because the key stays on the old phone. To use a backup, copy the file over and restore it in the new app.
 - **App lock:** in Settings, tap **Turn on app lock**. Sovereign then asks for your fingerprint, face or phone PIN when you open it, and after 30 seconds away. The phone needs a screen lock. The step notification still shows your count.
+
+## Sync with the website (optional)
+
+Sync keeps the same diary on the website and on your phones. Leave it off and nothing leaves your phone.
+
+1. Tap your initial, then **Set up sync**. Sign in with your website email and password. If you use two-step login, enter the code next.
+2. Check what will be joined. Save a backup, because joining cannot be undone.
+3. Tap **Store online and sync**. From now on your health data is also stored in your website account.
+
+If you sign in to the website with Google or a passkey, choose **Forgot password** there first to set a password.
+
+On a new phone, tap **Bring my diary from my account** on the first screen. **Stop syncing** in Settings leaves the diary on the phone and in your account. To remove the online copy, delete your account on the website.
+
+If you use two phones, a day shows the higher of their two step counts, not the sum.
 
 ## Photo calorie estimates (optional)
 
