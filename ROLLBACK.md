@@ -53,6 +53,11 @@ Settings are fixed into each deployment, so a rollback also brings back the sett
 - **Exports leave out the counted steps of each phone.** The daily totals are still included.
 - Deleting an account still removes everything sync stored.
 
+### Going back from 1.7.0 to an earlier version
+
+- Meal plans, own routines, the weekly plan and personal records are hidden but stay in the database. They are back with 1.7.0.
+- Workouts done with an own routine stay in the diary. Earlier versions show them as "custom".
+
 ### Going back from 1.6.0 to an earlier version
 
 - Saved meals, the activity level and answers to calorie suggestions are hidden but stay in the database. They are back with 1.6.0.
@@ -79,6 +84,11 @@ Android does not install a lower version over a higher one, and uninstalling del
 1. Do not uninstall. Save a backup in the app's Settings first, and check that the file exists.
 2. Build the last good code again as a **new** release with a higher `versionCode` and version, signed with the same key.
 3. Install it over the current app. The diary stays.
+
+### Going back from 1.7.0
+
+- Meal plans, own routines and records are hidden, and 1.7.0 finds them again.
+- **A backup that contains a workout done with an own routine cannot be restored in an earlier version**, because those versions do not know that kind of workout. Keep an older backup too, or restore in 1.7.0.
 
 ### Going back from 1.6.0
 

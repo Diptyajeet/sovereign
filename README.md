@@ -58,6 +58,8 @@ Before you sign up:
 - **Streaks and history** with charts, a 12-week activity grid and badges
 - **Automatic step counting** on Android, including while the app is closed. On phones that have it, Health Connect can be the source instead.
 - **Guided workouts** with animated figures, sets, timers and rests: 13 exercises and 3 routines
+- **Your own routines** with sets, reps and weights, a weekly plan, personal records and progress charts
+- **Meal plans** for a day or a week that fit your calories, protein, food type and allergies, with swaps and a shopping list. Built from plain rules, not AI.
 - **Food diary** with a built-in food list that includes Indian and Bengali dishes, saved meals, manual entries, and protein, carbs and fat
 - **Calorie target check** that compares your target with your real weight trend and suggests small steps. You decide.
 - **Photo calorie estimates** with Claude (optional). You check and edit every result before saving.
@@ -192,7 +194,9 @@ To use photo estimates in the Android app, see the last section of the [installa
 - **Changed goals:** apply from today. Past days keep the goals they had.
 - **Calories burned:** use MET values rounded from the 2024 Compendium of Physical Activities.
 - **Suggested calories:** use the Mifflin-St Jeor formula, your activity level and your aim. The later check compares your entries with your weight trend and counts 7,700 kcal for each kilogram. Exercise is never added to the target, because the activity level and steps would then be counted twice.
-- **Food values:** Indian dishes come from the [Indian Nutrient Databank](https://github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-) (Vijayakumar et al., 2024), and [`server/foods.js`](server/foods.js) names the recipe for each. Other foods are typical values. Deep-fried breads such as luchi are left out, because the databank counts all of the frying oil.
+- **Food values:** Indian dishes come from the [Indian Nutrient Databank](https://github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-) (Vijayakumar et al., 2024), and [`shared/foods.js`](shared/foods.js) names the recipe for each. Other foods are typical values. Deep-fried breads such as luchi are left out, because the databank counts all of the frying oil.
+- **Meal plans:** each day is within 5% of your calorie target and reaches at least 90% of the protein target, or the app says that it does not. [`shared/diet.js`](shared/diet.js) lists the type and allergens of each food. This is general information, not medical advice. Always check labels if you have an allergy.
+- **Personal records:** a heavier weight counts first, then more reps. The one-rep estimate uses the Epley formula.
 - **Android steps:** come from the phone's step counter. See [how steps are counted](android-app/README.md#how-steps-are-counted).
 
 All calorie figures are estimates. Sovereign is not a medical device and does not give medical advice.
@@ -227,13 +231,13 @@ flowchart LR
 ```text
 ├── api/             entry point for Vercel
 ├── server/          Express API, accounts, storage, photo analysis
-├── shared/          exercises and goal rules used by server and interface
+├── shared/          exercises, foods, and the rules for goals, meal plans and records
 ├── src/             web interface
 ├── public/          icon and marble textures
 ├── docs/            screenshots
 └── android-app/
     ├── src/         phone interface and on-phone engine
-    ├── shared/      copies of the exercises, goal rules, foods and saved-data rules
+    ├── shared/      copies of the web app's shared files
     ├── test/        engine tests
     └── android/     Kotlin code, step counting and its tests
 ```

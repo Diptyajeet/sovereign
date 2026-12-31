@@ -1,7 +1,7 @@
 // The whole of Sovereign's data and rules, running on the phone. It answers the same calls the
 // web app sends to its server, so both apps count goals, streaks and history the same way.
 import { z } from 'zod';
-import { ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
+import { OWN, ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
 import { progressOf } from '../shared/goals.js';
 import { KINDS, RECORDS_VERSION, checkRecord, isKind, readRecord } from '../shared/records.js';
 import { searchFoods } from '../shared/foods.js';
@@ -38,7 +38,7 @@ const FoodItem = z.object({
   kcal: z.number().min(0).max(5000, 'One item can be at most 5,000 kcal.'), protein: grams, carbs: grams, fat: grams,
 });
 const Foods = z.object({ meal: Meal, source: Source, items: z.array(FoodItem).min(1).max(20) });
-const Workout = z.object({ type: z.enum(WORKOUT_IDS), minutes: z.number().positive('Enter how many minutes it took.').max(600), detail: z.string().trim().max(80).default('') });
+const Workout = z.object({ type: z.enum([...WORKOUT_IDS, OWN.id]), minutes: z.number().positive('Enter how many minutes it took.').max(600), detail: z.string().trim().max(80).default('') });
 
 const Count = z.number().int().min(0);
 const Id = z.number().int().positive();

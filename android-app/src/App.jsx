@@ -15,10 +15,12 @@ import { FoodPage, FoodSheet } from './Food.jsx';
 import Progress from './Progress.jsx';
 import Leaderboard from './Leaderboard.jsx';
 import Player from './Player.jsx';
+import MealPlan from './MealPlan.jsx';
+import { LiftPlayer } from './Routines.jsx';
 import { StepsSheet, WaterSheet, WorkoutSheet, WalkPill } from './Sheets.jsx';
 
 const NAV = [['today', 'Today', Sun], ['workouts', 'Workouts', Dumbbell], ['food', 'Food', Utensils], ['progress', 'Progress', ChartColumn], ['leaderboard', 'Ranks', Trophy]];
-const PAGES = { today: Today, workouts: Workouts, food: FoodPage, progress: Progress, leaderboard: Leaderboard, settings: Settings };
+const PAGES = { today: Today, workouts: Workouts, food: FoodPage, plan: MealPlan, progress: Progress, leaderboard: Leaderboard, settings: Settings };
 const readHash = () => { const h = location.hash.slice(1); return Object.hasOwn(PAGES, h) ? h : 'today'; };
 const GOAL_DONE = { walk: 'Walking goal reached', train: 'Workouts done for today', water: 'Water goal reached', food: 'Calories on target' };
 const loadWalk = () => { try { return JSON.parse(localStorage.getItem('walk')); } catch { return null; } };
@@ -159,7 +161,7 @@ export default function App() {
 
   const log = (kind, body, message) => change('POST', `/day/${date}/${kind}`, body, message);
   const ctx = {
-    ...shared, user, setUser, records, saveRecord, day, date, setDate, stats, change, log, walk, setWalk, reset, open: setSheet, play: setPlayer,
+    ...shared, user, setUser, records, saveRecord, day, date, setDate, stats, change, log, walk, setWalk, reset, open: setSheet, play: setPlayer, player,
     autoSteps: !!counting?.enabled && date === todayStr(),
     addSteps: (n) => log('steps', { delta: n }, `${n > 0 ? 'Added' : 'Removed'} ${plural(Math.abs(n), 'step')}`),
     addWater: (n) => log('water', { delta: n }),
@@ -177,7 +179,7 @@ export default function App() {
       <a className="nav-user" href="#settings" aria-current={page === 'settings' ? 'page' : undefined} aria-label="Goals and settings"><i>{user.name[0].toUpperCase()}</i></a>
       <nav className="nav" aria-label="Main">
         {NAV.map(([id, label, Icon]) => (
-          <a key={id} href={`#${id}`} className="nav-link" aria-current={page === id ? 'page' : undefined} onClick={() => page !== id && buzz()}>
+          <a key={id} href={`#${id}`} className="nav-link" aria-current={page === id || (page === 'plan' && id === 'food') ? 'page' : undefined} onClick={() => page !== id && buzz()}>
             {page === id && <motion.span layoutId="nav-on" className="nav-on" transition={{ type: 'spring', damping: 30, stiffness: 360 }} />}
             <Icon size={21} strokeWidth={1.7} /><span>{label}</span>
           </a>
@@ -188,7 +190,8 @@ export default function App() {
       <WaterSheet isOpen={sheet === 'water'} close={close} {...ctx} />
       <WorkoutSheet isOpen={sheet === 'workout'} close={close} {...ctx} />
       <FoodSheet isOpen={sheet === 'food'} close={close} {...ctx} />
-      <AnimatePresence>{player && <Player key="player" workout={player} close={() => setPlayer(null)} {...ctx} />}</AnimatePresence>
+      <AnimatePresence>{player && !player.own && <Player key="player" workout={player} close={() => setPlayer(null)} {...ctx} />}</AnimatePresence>
+      <AnimatePresence>{player?.own && <LiftPlayer key="lift" workout={player} close={() => setPlayer(null)} {...ctx} />}</AnimatePresence>
       {leaf && <GoldLeaf onDone={() => setLeaf(false)} />}
       <Toasts items={toasts} />
     </div>

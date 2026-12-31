@@ -57,7 +57,8 @@ async function pair() {
   return { acc, a, b };
 }
 const names = (d) => d.foods.map((f) => f.name).sort();
-const pause = () => new Promise((r) => { setTimeout(r, 5); });
+// Longer than a slow request: a phone corrects its clock by asking the server, and can be off by the time that takes.
+const pause = () => new Promise((r) => { setTimeout(r, 150); });
 const settle = async (...phones) => { for (let i = 0; i < 2; i++) for (const p of phones) await p.sync(); };
 
 test('nothing is sent before sync is turned on, and looking at the account changes neither side', async () => {

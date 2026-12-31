@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIVITY, maintenance, suggestCalories, trendTarget } from '../shared/goals.js';
-import { FOODS, searchFoods } from './foods.js';
+import { FOODS, searchFoods } from '../shared/foods.js';
 
 const add = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const today = '2026-12-31';

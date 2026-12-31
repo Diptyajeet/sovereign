@@ -7,8 +7,8 @@ import { photosOn, returnPhoto, takePhoto } from './photo-limits.js';
 import { analyzeMeal, FoodAIError } from './food-ai.js';
 import { syncOn, syncer } from './sync.js';
 import { records } from './records.js';
-import { searchFoods } from './foods.js';
-import { ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
+import { searchFoods } from '../shared/foods.js';
+import { OWN, ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
 import { progressOf } from '../shared/goals.js';
 
 const isoDate = (d) => d.toISOString().slice(0, 10);
@@ -47,7 +47,7 @@ const Food = z.object({
 });
 const Foods = z.object({ meal: Meal, source: Source, items: z.array(Food).min(1).max(20) });
 const Workout = z.object({
-  type: z.enum(WORKOUT_IDS),
+  type: z.enum([...WORKOUT_IDS, OWN.id]),
   minutes: z.number().positive('Enter how many minutes it took.').max(600),
   detail: z.string().trim().max(80).default(''),
 });

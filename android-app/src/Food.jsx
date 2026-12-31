@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bookmark, Camera, Images, Minus, PenLine, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Bookmark, CalendarDays, Camera, Images, Minus, PenLine, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { Field, Segmented, Sheet } from './ui.jsx';
 import { DateNav } from './Today.jsx';
 import { api, num, phone, plural, preparePhoto, todayStr } from './lib.js';
@@ -12,7 +12,7 @@ const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 const mealNow = () => { const h = new Date().getHours(); return h >= 5 && h < 11 ? 'Breakfast' : h >= 11 && h < 16 ? 'Lunch' : h >= 18 && h < 23 ? 'Dinner' : 'Snack'; };
 
 /** Macro targets: 1.6 g protein per kg, 30% of calories from fat, the rest from carbs. */
-function macroTargets(day, user) {
+export function macroTargets(day, user) {
   const protein = Math.round(Math.min((user.weight_kg ?? 70) * 1.6, (day.calorie_goal * 0.35) / 4));
   const fat = Math.round((day.calorie_goal * 0.3) / 9);
   return { protein, fat, carbs: Math.round((day.calorie_goal - protein * 4 - fat * 9) / 4) };
@@ -38,7 +38,7 @@ export function FoodPage(ctx) {
           <p className="note">{num(day.totals.kcal)} eaten of {num(day.calorie_goal)}. Steps and workouts burned about {num(day.burned)}, which is not added to your target.</p>
           {offer && <p className="note">Your weight trend suggests a small change. <a className="link" href="#progress">See the suggestion</a></p>}</div>
         <MacroBar day={day} user={user} />
-        <button className="btn gold big" onClick={() => open('food')}><Camera size={19} /> Add food</button>
+        <div className="row start"><button className="btn gold big" onClick={() => open('food')}><Camera size={19} /> Add food</button><a className="btn big" href="#plan"><CalendarDays size={19} /> Meal plan</a></div>
       </section>
       <div className="meals">{MEALS.map((m) => {
         const items = day.foods.filter((f) => f.meal === m);

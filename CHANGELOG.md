@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.7.0 - 2027-01-01
+
+### Added
+
+- Meal plans for a day or a week, built from your calorie and protein targets, number of meals, food type, allergies and foods you do not want. They use plain rules and the app's own food list, not AI, and work offline on the phone.
+- Common allergens for the foods in a plan. If you set an allergy, foods with that allergen and foods with unknown allergens are left out. The app reminds you to check labels.
+- Swap a meal, add it to your diary, and see a shopping list. Each day shows its real total, and the app says so when no plan fits.
+- Your own workout routines with sets, reps or seconds, and weights. Numbers from last time are filled in.
+- Personal records and a progress chart for each exercise
+- A weekly plan that puts a routine on each training day and shows it on the Today page
+
+### Changed
+
+- The food list moved to `shared/`, so both interfaces can use it.
+
 ## 1.6.0 - 2027-01-01
 
 ### Added

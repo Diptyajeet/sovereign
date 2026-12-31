@@ -4,10 +4,12 @@ import { Play } from 'lucide-react';
 import Figure from './Figure.jsx';
 import { Segmented } from './ui.jsx';
 import { DateNav, WorkoutLog, describe } from './Today.jsx';
+import { Training } from './Routines.jsx';
 import { EXERCISES, ROUTINES, findWorkout } from '../shared/exercises.js';
 
 const GROUPS = ['All', 'Upper body', 'Lower body', 'Core', 'Cardio', 'Full body', 'Mobility'];
-export default function Workouts({ play, day, change, date, setDate, open }) {
+export default function Workouts(ctx) {
+  const { play, day, change, date, setDate, open } = ctx;
   const [group, setGroup] = useState('All');
   const [hover, setHover] = useState(null);
   const list = EXERCISES.filter((w) => group === 'All' || w.group === group);
@@ -24,6 +26,8 @@ export default function Workouts({ play, day, change, date, setDate, open }) {
         <header className="slab-head"><h2>Logged</h2><button className="link" onClick={() => open('workout')}>Log a past workout</button></header>
         {day.workouts.length ? <WorkoutLog day={day} change={change} /> : <p className="empty">No workouts on this day yet. Start one below and it is saved when you finish.</p>}
       </section>
+      <Training {...ctx} />
+      <h2 className="section">Guided exercises</h2>
       <div className="filter"><Segmented label="Muscle group" value={group} onChange={setGroup} options={GROUPS.map((g) => [g, g])} /></div>
       <motion.ul layout className="library"><AnimatePresence mode="popLayout" initial={false}>
         {list.map((w) => (
