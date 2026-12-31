@@ -49,7 +49,7 @@ export default function Today(ctx) {
         </div>
         <a className={`streak ${stats?.streak ? 'on' : ''}`} href="#progress"><Flame size={20} /><b>{stats?.streak ?? 0}</b><span>day streak</span></a>
       </Dais>
-      {['off', 'blocked'].includes(countingState(ctx.counting)) && <div className="nudge slab"><Counting {...ctx} /></div>}
+      {['off', 'blocked', 'lost'].includes(countingState(ctx.counting)) && <div className="nudge slab"><Counting {...ctx} /></div>}
       <div className="two">
         <section className="slab">
           <header className="slab-head"><h2>{day.workout_goal ? 'Your workouts' : 'Rest day'}</h2><a className="link" href="#workouts">All workouts</a></header>

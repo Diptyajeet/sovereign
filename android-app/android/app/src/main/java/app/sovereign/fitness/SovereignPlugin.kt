@@ -34,7 +34,14 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.LocalDate
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 @CapacitorPlugin(
     name = "Sovereign",
@@ -48,6 +55,7 @@ class SovereignPlugin : Plugin(), SensorEventListener {
     private lateinit var diary: SealedFile
     private var unreadable = false
     private val network = Executors.newFixedThreadPool(2) // so a slow photo does not hold up sync
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var insets = JSObject()
     private val changed: () -> Unit = { notifyListeners("steps", JSObject()) }
 
@@ -105,9 +113,40 @@ class SovereignPlugin : Plugin(), SensorEventListener {
         if (store.enabled && !allowed) { store.enabled = false; Steps.stop(context) }
         val days = JSObject(); store.days().forEach { (d, n) -> days.put(d, n) }
         return JSObject().put("sensor", Steps.available(context)).put("enabled", store.enabled).put("days", days)
+            .put("source", if (store.health) "health" else "phone").put("health", Health.available(context))
             .put("permission", if (allowed) "granted" else if (getPermissionState("activity") == PermissionState.DENIED) "blocked" else "ask")
     }
-    @PluginMethod fun stepStatus(call: PluginCall) = call.resolve(status())
+    /** With Health Connect, reads the newest totals first. Without permission it says so and keeps what is known. */
+    private suspend fun healthStatus(): JSObject {
+        var on = false
+        try {
+            if (Health.allowed(context)) {
+                val today = LocalDate.parse(store.today()); val since = LocalDate.parse(store.healthSince)
+                store.recordHealth(Health.steps(context, maxOf(since, today.minusDays(30)), today)); on = true
+            }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { return status().put("enabled", true).put("late", true) } // busy; the next try catches up
+        return status().put("enabled", on)
+    }
+    @PluginMethod fun stepStatus(call: PluginCall) { if (store.health) scope.launch { call.resolve(healthStatus()) } else call.resolve(status()) }
+    @PluginMethod fun enableHealth(call: PluginCall) {
+        if (!Health.available(context)) return call.reject("Health Connect is not available on this phone.")
+        scope.launch {
+            try { if (Health.allowed(context)) startHealth(call) else startActivityForResult(call, Health.askIntent(context), "healthAnswered") }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { call.reject("Health Connect could not be opened.", e) }
+        }
+    }
+    @ActivityCallback fun healthAnswered(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        scope.launch {
+            val ok = try { Health.allowed(context) } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+            if (ok) startHealth(call) else call.resolve(if (store.health) healthStatus() else status())
+        }
+    }
+    private suspend fun startHealth(call: PluginCall) {
+        watch(false)
+        if (!store.useHealth()) return call.reject("Your step history could not be opened just now. Try again.")
+        Steps.stop(context); call.resolve(healthStatus())
+    }
     @PluginMethod fun enableSteps(call: PluginCall) {
         if (!Steps.available(context)) return call.resolve(status())
         if (!Steps.allowed(context)) return requestPermissionForAlias("activity", call, "activityAnswered")
@@ -120,11 +159,12 @@ class SovereignPlugin : Plugin(), SensorEventListener {
         else notesAnswered(call)
     }
     @PermissionCallback fun notesAnswered(call: PluginCall) {
+        if (store.health) store.leaveHealth()
         if (!store.enabled) store.enabled = true
         Steps.start(context); watch(true)
         call.resolve(status())
     }
-    @PluginMethod fun disableSteps(call: PluginCall) { watch(false); store.enabled = false; Steps.stop(context); call.resolve(status()) }
+    @PluginMethod fun disableSteps(call: PluginCall) { watch(false); if (store.health) store.leaveHealth(); store.enabled = false; Steps.stop(context); call.resolve(status()) }
     @PluginMethod fun clearSteps(call: PluginCall) { watch(false); store.clear(); Steps.stop(context); call.resolve() }
     @PluginMethod fun setGoal(call: PluginCall) {
         store.setGoal(call.getInt("goal", 0)!!, call.getInt("manual", 0)!!, call.getString("date", "")!!)
@@ -139,7 +179,7 @@ class SovereignPlugin : Plugin(), SensorEventListener {
     }
     override fun handleOnResume() { super.handleOnResume(); Steps.start(context); watch(true); notifyListeners("resumed", JSObject()) }
     override fun handleOnPause() { watch(false); super.handleOnPause() }
-    override fun handleOnDestroy() { watch(false); network.shutdown(); super.handleOnDestroy() }
+    override fun handleOnDestroy() { watch(false); scope.cancel(); network.shutdown(); super.handleOnDestroy() }
     override fun onSensorChanged(event: SensorEvent) = store.record(event)
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 

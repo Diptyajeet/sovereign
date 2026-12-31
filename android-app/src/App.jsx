@@ -104,6 +104,9 @@ export default function App() {
   }, [sync]);
 
   const ready = user?.onboarded;
+  // Health Connect does not announce new steps, so look again every 20 seconds while the app is on screen.
+  const fromHealth = counting?.source === 'health' && counting.enabled;
+  useEffect(() => { if (!fromHealth) return undefined; const i = setInterval(() => { if (!document.hidden) sync(); }, 20_000); return () => clearInterval(i); }, [fromHealth, sync]);
   // With sync on, catch up when the app opens, when it comes back, when the internet returns, and every five minutes.
   useEffect(() => {
     if (!ready) return undefined;

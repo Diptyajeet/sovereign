@@ -14,7 +14,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** Everything here is health data, so it is saved encrypted. Only the on/off choice is plain. */
-private class Saved(val ledger: StepLedger, var goal: Int, var manual: Int, var manualDate: String)
+private class Saved(val ledger: StepLedger, var goal: Int, var manual: Int, var manualDate: String, var healthSince: String = "", var healthBefore: Int = 0)
 
 /** Keeps the ledger on the phone. The app, the background service and the periodic job all share it. */
 class StepStore private constructor(private val context: Context) {
@@ -27,6 +27,23 @@ class StepStore private constructor(private val context: Context) {
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", false)
         set(on) { synchronized(this) { prefs.edit().putBoolean("enabled", on).commit(); open()?.let { it.ledger.last = null; write(it) } } }
+
+    /** Where steps come from: this phone's own counter, or Health Connect. Never both, so no walk is counted twice. */
+    val health: Boolean get() = prefs.getBoolean("health", false)
+    /** The first day that Health Connect supplies. */
+    val healthSince: String get() = synchronized(this) { open()?.healthSince ?: "" }
+    fun useHealth(): Boolean = synchronized(this) {
+        if (health) return true
+        val s = open() ?: return false
+        s.healthSince = today(); s.healthBefore = s.ledger.days[today()] ?: 0; s.ledger.last = null
+        prefs.edit().putString("sealed", seal(s)).putBoolean("enabled", false).putBoolean("health", true).commit()
+    }
+    /** The phone's counter carries on from the number on screen. */
+    fun leaveHealth() { prefs.edit().putBoolean("health", false).commit() }
+    fun recordHealth(totals: Map<String, Int>) = synchronized(this) {
+        val s = open() ?: return
+        if (health && s.ledger.replace(totals, s.healthSince, s.healthBefore)) write(s)
+    }
 
     /** What the notification shows besides the counted steps. Typed steps only apply to their own day. */
     val goal get() = synchronized(this) { open()?.goal ?: 0 }
@@ -66,6 +83,7 @@ class StepStore private constructor(private val context: Context) {
 
     private fun seal(s: Saved): String {
         val o = JSONObject().put("days", JSONObject(s.ledger.days as Map<*, *>)).put("goal", s.goal).put("manual", s.manual).put("manualDate", s.manualDate)
+            .put("healthSince", s.healthSince).put("healthBefore", s.healthBefore)
         s.ledger.last?.let { o.put("last", JSONObject().put("counter", it.counter).put("elapsed", it.elapsedMs).put("wall", it.wallMs).put("boot", it.boot)) }
         return Base64.encodeToString(vault.seal(o.toString()), Base64.NO_WRAP)
     }
@@ -75,7 +93,7 @@ class StepStore private constructor(private val context: Context) {
         val days = TreeMap<String, Int>()
         o.optJSONObject("days")?.let { d -> d.keys().forEach { days[it] = d.getInt(it) } }
         val last = o.optJSONObject("last")?.let { StepLedger.Reading(it.getLong("counter"), it.getLong("elapsed"), it.getLong("wall"), it.getInt("boot")) }
-        return Saved(StepLedger(days, last), o.optInt("goal"), o.optInt("manual"), o.optString("manualDate"))
+        return Saved(StepLedger(days, last), o.optInt("goal"), o.optInt("manual"), o.optString("manualDate"), o.optString("healthSince"), o.optInt("healthBefore"))
     }
 
     /** Null while the Keystore cannot be reached. Then nothing is written either, so the saved count stays safe. */

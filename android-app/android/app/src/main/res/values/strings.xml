@@ -14,4 +14,5 @@
     <string name="lock_open">Unlock Sovereign</string>
     <string name="lock_turn_on">Turn on app lock</string>
     <string name="lock_turn_off">Turn off app lock</string>
+    <string name="health_reason">Sovereign reads your steps from Health Connect to fill in your daily walking goal. It reads nothing else and writes nothing to Health Connect.\n\nYour steps are stored encrypted on this phone. If you turn on sync, your daily steps are also stored in your Sovereign account.\n\nYou can stop this at any time in Sovereign\'s settings or in Health Connect.</string>
 </resources>
