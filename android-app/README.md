@@ -6,11 +6,15 @@ The Sovereign fitness app as an installable Android app. It works offline and ke
 
 - `src/`: the React interface, adapted from the web app
 - `src/engine.js`: all data and rules (goals, streaks, history, backup). It replaces the web app's server and answers the same calls.
+- `src/locked-backup.js`: password-protected backups
 - `src/photo.js`, `src/address.js`: optional photo estimates through the web app's server
 - `shared/`: exercises, goal rules and foods, copied from the web app
 - `android/app/src/main/java/app/sovereign/fitness/`
   - `StepLedger.kt`: turns the phone's step counter into steps per day, including restarts and midnight. Plain Kotlin with no Android code.
-  - `StepStore.kt`: saves the ledger
+  - `Vault.kt`, `PhoneKey.kt`: encryption, with the key held in the Android Keystore
+  - `SealedFile.kt`: the encrypted diary, and the move from the plain file of version 1.0.0
+  - `StepStore.kt`: saves the ledger, encrypted
+  - `AppLock.kt`, `MainActivity.kt`: the optional app lock
   - `StepService.kt`: the background counter with its notification, a 15-minute safety check, and the restart after a reboot
   - `SovereignPlugin.kt`: the bridge between the interface and the phone
 - `android/app/src/sim/`: a second build with a stand-in step sensor that `adb` can drive. For testing only.
@@ -38,7 +42,50 @@ On macOS or Linux, set `JAVA_HOME` with `export` and use `./gradlew`.
 
 The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. The build is set never to download Android SDK parts by itself.
 
-It is a debug build, signed with the debug key of the computer that built it (`.android/debug.keystore` in the user folder). Updates must be signed with the same key to install over an existing copy, so keep that file private and backed up. A store release would need its own key.
+It is a debug build for testing, signed with the debug key of the computer that built it. Never give it to users.
+
+## Signed release
+
+Only the project owner does this. The key proves that an update comes from you. **If you lose the key or its password, you can never update the installed app again.** Users would have to remove it and start over.
+
+1. Create the key once, in PowerShell. It asks for a password and your name. Use a long password from your password manager.
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$HOME\.sovereign"
+   ```
+
+   ```powershell
+   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -keystore "$HOME\.sovereign\release.jks" -alias sovereign -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+2. Create the text file `.sovereign\key.properties` in your user folder. Use forward slashes in the path. Both passwords are the one you just chose.
+
+   ```
+   storeFile=C:/Users/you/.sovereign/release.jks
+   storePassword=...
+   keyAlias=sovereign
+   keyPassword=...
+   ```
+
+3. Keep **two private backups** of `release.jks` and its password, in different places, such as a password manager and a USB drive.
+4. Build with `gradlew.bat :app:assembleRelease`. The APK is `android/app/build/outputs/apk/release/app-release.apk`.
+5. Keep every signed APK you release.
+
+The key never belongs in this repository, and the build refuses one placed inside it. To keep `key.properties` somewhere else, set `SOVEREIGN_KEY_PROPERTIES` to its full path.
+
+Before each release, raise `versionCode` in `android/app/build.gradle` and `version` in `package.json`. Android refuses to install a lower `versionCode` over a higher one.
+
+A release build cannot be inspected with a debugger or Chrome's developer tools, and it connects only over `https`.
+
+## Photo estimates through a home computer
+
+Only debug builds accept plain `http`, and only for home-network addresses.
+
+1. In the web app's `.env` file, set `HOST=0.0.0.0` and restart it with `npm start`.
+2. Find the computer's address: **Settings > Network & internet > Wi-Fi > your network**, next to **IPv4 address**.
+3. In the app, open **Set up photo estimates** and enter that address, such as `192.168.1.5`, with your web app email and password.
+
+The phone must be on the same Wi-Fi. If Windows asks whether to let Node.js through the firewall, allow it on private networks only.
 
 Capacitor 7 is used on purpose: it matches Android SDK 35. Newer versions need a newer SDK.
 
@@ -61,4 +108,8 @@ The first number is the starting point. Each later number adds the difference.
 
 ## Privacy
 
-No account, analytics or ads. The interface cannot reach the internet. The only network request is the optional photo estimate, sent to the address the user enters. Plain `http` is accepted only for home-network addresses. The Claude key stays on the computer and is never in the app. Data is left out of Google cloud backups.
+No account, analytics or ads. The interface cannot reach the internet. The only network request is the optional photo estimate, sent to the address the user enters. Release builds accept only `https` addresses. The Claude key stays on the server and is never in the app.
+
+The diary, step history and photo login are encrypted with AES-256-GCM. The key is held in the Android Keystore and cannot be copied off the phone, so data is left out of Google cloud backups and of direct phone-to-phone transfer. Backup files are the way to move. With a password they are encrypted too (PBKDF2 with 600,000 rounds, then AES-256-GCM). Without one they are readable by anyone.
+
+The app lock hides the app behind Android's own fingerprint, face or PIN check. It protects against someone holding your unlocked phone. It does not add a second layer of encryption.

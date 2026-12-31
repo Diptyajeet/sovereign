@@ -22,19 +22,33 @@ Walk about 50 steps with the phone on you, wait half a minute, then open the app
 
 If steps stop when the app is closed, your phone is probably saving battery. Open **Settings > Apps > Sovereign > Battery** and choose **Unrestricted**. This is common on Xiaomi, Oppo, Vivo, Realme, OnePlus and Samsung phones. Some also have an **Autostart** setting, which should be on. If you force stop the app, counting stays off until you open it again.
 
+## Move from version 1.0.0
+
+Version 1.0.0 was signed with a test key. Newer versions use a private key, so Android refuses to install them over 1.0.0. You need to do this once:
+
+1. In the old app, tap your initial at the top right, then **Save a backup**. Save it in **Downloads**.
+2. **Open the Files app and check that the backup is there.** Its name starts with `sovereign-backup`. Removing the old app deletes the diary inside it, so do not continue without this file.
+3. Remove the old app.
+4. Install the new Sovereign.apk as described above.
+5. On the first screen, tap **Restore from a backup file** and choose the backup.
+6. Check your diary, then turn step counting on again in Settings. Set up photo estimates again if you use them.
+
+The backup from 1.0.0 is not protected by a password. Once your diary is back, save a new one with a password and delete the old file.
+
+Later versions install over this one, and your data stays. Save a backup before each update anyway.
+
 ## Keep your data safe
 
-Everything is stored only on the phone. Removing the app deletes it. Tap your initial at the top right, then **Save a backup**. The backup file holds your health diary, so keep it somewhere private.
+Your diary, step history and photo login are encrypted on the phone, with a key that cannot leave it. Removing the app deletes them.
 
-When you install a newer Sovereign.apk later, install it over the old one. Do not remove the old one first, and your data stays.
+- **Backups:** tap your initial, then **Save a backup**. Choose a password so nobody else can read the file. Write the password down: if you forget it, nobody can open that backup.
+- **New phone:** Android's own phone-to-phone copy does not move the diary, because the key stays on the old phone. Save a backup, copy the file over, and restore it in the new app.
+- **App lock:** in Settings, tap **Turn on app lock**. Sovereign then asks for your fingerprint, face or phone PIN when you open it, and after 30 seconds away. The phone needs a screen lock. The step notification still shows your count.
 
 ## Photo calorie estimates (optional)
 
-These need the Sovereign web app running on your computer, with a Claude key added to it. The web app's README explains the key. Claude charges your Claude account for each photo.
+These need your own copy of the Sovereign web app on an address that starts with `https://`, with a Claude key added to it. The web app's README explains the key. Claude charges the key's owner for each photo.
 
-1. In the web app's `.env` file, set `HOST=0.0.0.0` and restart it with `npm start`.
-2. Create an account in the web app if you have not already.
-3. Find the computer's address: **Settings > Network & internet > Wi-Fi > your network**, next to **IPv4 address**. It looks like `192.168.1.5`.
-4. In the phone app, tap your initial, then **Set up photo estimates**, and enter the address with your web app email and password.
+In the phone app, tap your initial, then **Set up photo estimates**, and enter the website's address with your web app email and password. Accounts with two-step login cannot be used here yet.
 
-The computer must be on, and the phone must be on the same Wi-Fi. If Windows asks whether to let Node.js through the firewall, allow it on private networks only.
+A computer at home with an `http://` address works only with a test build. See the [developer guide](README.md#photo-estimates-through-a-home-computer).

@@ -59,8 +59,15 @@ Stop the app, copy the `data` folder somewhere safe, then `git switch --detach <
 
 ## Android app
 
-Android does not install a lower version over a higher one, and uninstalling deletes the diary.
+Android does not install a lower version over a higher one, and uninstalling deletes the diary. Before each release, keep the signed APK and remind people to save a backup.
 
-1. Do not uninstall. Make a backup in the app's Settings first.
-2. Release the earlier code again with a **higher** version number, signed with the same key.
+1. Do not uninstall. Save a backup in the app's Settings first, and check that the file exists.
+2. Build the last good code again as a **new** release with a higher `versionCode` and version, signed with the same key.
 3. Install it over the current app. The diary stays.
+
+### Going back from 1.3.0
+
+- **Never release the 1.0.0 code again as it was.** It cannot read the encrypted diary and would start empty. Keep `Vault.kt`, `PhoneKey.kt`, `SealedFile.kt` and `StepStore.kt`, and undo only the part that causes trouble.
+- To return to the 1.0.0 app itself: save a backup **without** a password, check the file, remove the new app, install 1.0.0 and restore. Version 1.0.0 cannot open a backup that has a password.
+- Version 1.0.0 has no encryption, no app lock and no protected backups, and it accepts `http` on a home network.
+- Someone who removed 1.0.0 should keep its backup file until they have checked the new app.

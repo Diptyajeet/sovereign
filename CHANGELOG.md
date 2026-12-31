@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased (1.3.0)
+
+Android app only.
+
+### Added
+
+- Your diary, step history and photo login are now encrypted on the phone. Data from 1.0.0 is converted on the first start, and the old file is removed only after the new one has been read back.
+- Optional app lock with your fingerprint, face or phone PIN
+- Backups can be protected with a password. Backups from 1.0.0 still restore.
+- The version number is shown in Settings
+
+### Changed
+
+- Release builds are signed with a private key, cannot be debugged and connect only over `https`. **This version does not install over 1.0.0.** Follow [Move from version 1.0.0](android-app/INSTALL.md#move-from-version-100) and save a backup first.
+- Photo estimates through a home computer's `http` address work only in test builds
+- Direct phone-to-phone transfer no longer copies the diary, because it could not be opened on the new phone. Use a backup.
+- Build packages with known vulnerabilities were updated
+
+### Fixed
+
+- When the saved diary was damaged, restoring a backup failed too. It now works.
+
 ## 1.2.0 - 2027-01-01
 
 Web app only.

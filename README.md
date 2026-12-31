@@ -72,7 +72,7 @@ The leaderboard is a "coming soon" page. No ranking or sharing exists yet.
 | --- | --- | --- |
 | Location | repository root | [`android-app/`](android-app/) |
 | Account | email and password, passkey, Google or Apple | none |
-| Data | Turso database on the live site, or a SQLite file on your own computer | one file on the phone |
+| Data | Turso database on the live site, or a SQLite file on your own computer | one encrypted file on the phone |
 | Steps | typed in, or estimated by a walk timer | counted by the phone, or typed in |
 | Works offline | needs its server | yes, except photo estimates |
 | Photo estimates | through the server | through your web app's server |
@@ -243,7 +243,7 @@ For the Android app, see [`android-app/README.md`](android-app/README.md). To ma
 - Sign-in, reset and photo requests are rate limited. Repeated wrong passwords for one account make the next try wait longer.
 - Two-step login secrets are encrypted with a key kept outside the database. Recovery codes are stored only as hashes.
 - A strict Content Security Policy stops the pages from loading or running anything from other sites.
-- The Android app has no account. Its data is left out of Google cloud backups.
+- The Android app has no account. Its data is encrypted on the phone and left out of Google cloud backups. Backup files can have a password.
 - The Claude key is never sent to the browser or included in the Android app.
 
 Never commit `.env` or `data/`. Both are ignored by Git. To report a security problem, see [`SECURITY.md`](SECURITY.md).
@@ -257,7 +257,8 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 - The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones still needs testing.
 - Photo estimates in the Android app have been tested only with a stand-in reply.
 - Some phones stop background apps to save battery, which can pause step counting. The installation guide explains the setting to change.
-- The released APK is a debug build, not a store release.
+- App lock has been tested with a PIN on the emulator. Fingerprint and face still need testing on a physical phone.
+- The Android 1.0.0 APK is a debug build. Later versions are signed release builds, and moving to them needs a [one-time reinstall](android-app/INSTALL.md#move-from-version-100).
 
 ## Licence and credits
 

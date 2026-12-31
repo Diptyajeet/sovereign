@@ -14,6 +14,7 @@ data/
 *.db-wal
 *.jks
 *.keystore
+key.properties
 
 # Logs and local tools
 *.log
