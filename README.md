@@ -242,7 +242,7 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 ## Known limits
 
 - The web app does not check that an email address is yours when you sign up with a password.
-- Google sign-in has been tried with a real account on a local copy. Apple and Gmail sending have only been tested with stand-in replies.
+- Google sign-in works with a real account on the live site. Apple and Gmail sending have only been tested with stand-in replies.
 - The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones still needs testing.
 - Photo estimates in the Android app have been tested only with a stand-in reply.
 - Some phones stop background apps to save battery, which can pause step counting. The installation guide explains the setting to change.
