@@ -48,6 +48,7 @@ To check them on a real phone:
 
 - [ ] Set a meal reminder a few minutes ahead, close the app and lock the phone. It should come within about 15 minutes.
 - [ ] Restart the phone. The next reminder should still come.
+- [ ] Set a reminder two minutes ahead and restart the phone at once. It should appear after the restart, up to an hour late.
 - [ ] Log a glass of water. The widget should show it at once.
 
 ## Move from version 1.0.0
