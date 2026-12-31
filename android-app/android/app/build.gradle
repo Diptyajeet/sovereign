@@ -24,7 +24,7 @@ android {
         applicationId "app.sovereign.fitness"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2 // raise by one for every release
+        versionCode 3 // raise by one for every release
         versionName app.version
         manifestPlaceholders = [plainHttp: "false"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
