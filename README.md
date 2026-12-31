@@ -114,6 +114,10 @@ All settings are optional. Copy `.env.example` to `.env` to change them.
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to allow other devices on your network |
 | `COOKIE_SECURE` | off | Set to `1` when serving over HTTPS. Always on when hosted on Vercel. |
 | `APP_URL` | `http://localhost:4600` | Public address of the site. Needed for passkeys, Google, Apple and reset links anywhere but localhost. |
+| `TWO_STEP_KEY` | none | Turns on two-step login. 32 random bytes as 64 hex characters; `.env.example` has a command that makes one. Keep a copy. |
+| `PHOTO_DAILY_PER_USER` | `10` | Photo estimates one person can make in a day. `0` switches them off. |
+| `PHOTO_DAILY_SITE`, `PHOTO_MONTHLY_SITE` | `50`, `500` | Photo estimates the whole site can make in a day and a month |
+| `SIGNUPS` | on | Set to `off` to pause new accounts. Existing ones still work. |
 | `DB_FILE` | `data/sovereign.db` | Location of the database |
 
 ### Open it from another device
@@ -140,7 +144,7 @@ Email with a password works without any setup. Passkeys need only `APP_URL`. The
 
 | Option | Settings | Where they come from |
 | --- | --- | --- |
-| Password reset | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | a Gmail account with 2-Step Verification and an [app password](https://myaccount.google.com/apppasswords) |
+| Password reset and email confirmation | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | a Gmail account with 2-Step Verification and an [app password](https://myaccount.google.com/apppasswords) |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | a "Web application" OAuth client in the [Google Cloud console](https://console.cloud.google.com/auth/clients) |
 | Apple | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | a Services ID and a Sign in with Apple key, which need a paid [Apple Developer](https://developer.apple.com/account) membership |
 
@@ -162,6 +166,8 @@ Everything else works without this. Photo estimates use Claude (`claude-opus-5-6
 1. Create an API key at https://platform.claude.com
 2. Put it in `.env` after `ANTHROPIC_API_KEY=`
 3. Restart with `npm start`
+
+Each person needs a confirmed email address, and the limits in [Settings](#settings) cap what photos can cost. Days and months follow UTC. Also set a spending limit in the Claude Console.
 
 The key stays on the server. Photos are shrunk on your device, sent to Anthropic for the estimate, and not saved by Sovereign. This model requires 30-day data retention on Anthropic's side. If it declines a photo, the request falls back to another Claude model.
 
@@ -200,7 +206,7 @@ flowchart LR
 | Server | Node.js, Express 5, libSQL client (SQLite and Turso), Zod |
 | Hosting | Vercel, Turso |
 | Android | Capacitor 7, Kotlin, Android SDK 35 |
-| Sign-in | SimpleWebAuthn (passkeys), OpenID Connect (Google, Apple), Nodemailer (reset emails) |
+| Sign-in | SimpleWebAuthn (passkeys), OpenID Connect (Google, Apple), Nodemailer (account emails) |
 | Photo estimates | Anthropic TypeScript SDK |
 
 ```text
@@ -222,9 +228,10 @@ flowchart LR
 ```bash
 npm run dev     # web app with live reload on http://localhost:5173
 npm test        # API tests
+npm run test:rollback   # checks that the previous version works on an upgraded database
 ```
 
-For the Android app, see [`android-app/README.md`](android-app/README.md). To make a change, see [`CONTRIBUTING.md`](CONTRIBUTING.md). Releases are listed in [`CHANGELOG.md`](CHANGELOG.md).
+For the Android app, see [`android-app/README.md`](android-app/README.md). To make a change, see [`CONTRIBUTING.md`](CONTRIBUTING.md). Releases are listed in [`CHANGELOG.md`](CHANGELOG.md), and going back to an earlier one is explained in [`ROLLBACK.md`](ROLLBACK.md).
 
 ## Privacy and security
 
@@ -233,7 +240,9 @@ For the Android app, see [`android-app/README.md`](android-app/README.md). To ma
 - No analytics, ads or trackers in either app.
 - Web passwords are salted and hashed with scrypt. Sessions use HTTP-only cookies, and only a hash of each session token is stored.
 - Reset links work once, expire after an hour and sign out every device. Only a hash of each link is stored.
-- Sign-in, reset and photo requests are rate limited.
+- Sign-in, reset and photo requests are rate limited. Repeated wrong passwords for one account make the next try wait longer.
+- Two-step login secrets are encrypted with a key kept outside the database. Recovery codes are stored only as hashes.
+- A strict Content Security Policy stops the pages from loading or running anything from other sites.
 - The Android app has no account. Its data is left out of Google cloud backups.
 - The Claude key is never sent to the browser or included in the Android app.
 
@@ -241,7 +250,9 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 
 ## Known limits
 
-- The web app does not check that an email address is yours when you sign up with a password.
+- You can use the web app before confirming your email address. Photo estimates need it confirmed.
+- Signing up with an address that already has an account says so, which tells the visitor that the account exists.
+- Accounts with two-step login cannot be used for photo estimates in the Android app yet.
 - Google sign-in and password reset emails work with real accounts on the live site. Apple sign-in has only been tested with stand-in replies.
 - The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones still needs testing.
 - Photo estimates in the Android app have been tested only with a stand-in reply.

@@ -21,7 +21,8 @@
     "build": "vite build",
     "prestart": "vite build",
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test \"server/*.test.js\""
+    "test": "node --disable-warning=ExperimentalWarning --test \"server/*.test.js\"",
+    "test:rollback": "node scripts/rollback-test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

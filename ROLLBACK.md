@@ -1,0 +1,66 @@
+# Going back to an earlier version
+
+Use this when a new version causes trouble. Nothing here runs by itself. The project owner decides on each step that touches the live site.
+
+## Why it is safe
+
+- Database updates only add tables. They never rename, change or remove what an earlier version uses.
+- Before publishing, `npm run test:rollback -- <live tag>` runs the live version, upgrades, goes back to the live version on the same database, and upgrades again. It uses sample data and must end with "Rollback works."
+- Never undo a database update. The extra tables do no harm to an earlier version.
+
+The web and local steps for the code were tested with `npm run test:rollback`. The Turso backup commands below have not been tried on the live database yet.
+
+## Before publishing a new version
+
+1. Run `npm test` and `npm run test:rollback -- <live tag>`.
+2. Write down the live deployment's address: `vercel ls --prod`
+3. Back up the live database to a file outside this project: `turso db shell <database> .dump > backup.sql`. The file holds private data. Never commit it.
+4. Test the backup: `turso db create restore-test --from-dump backup.sql`, look inside, then delete that test database.
+
+## First try a switch
+
+Some problems do not need a rollback. Change the setting on Vercel, then deploy the **same** version again.
+
+| Problem | Setting |
+| --- | --- |
+| Photo estimates cost too much or fail | `PHOTO_DAILY_SITE=0` |
+| Too many fake accounts | `SIGNUPS=off` |
+| Emails fail | Remove `GMAIL_USER`. Reset links and email confirmation disappear until it is back. |
+
+Do not remove `TWO_STEP_KEY`. People with two-step login would need their recovery codes.
+
+## Web app
+
+1. Choose the last good deployment from `vercel ls --prod`.
+2. Run `vercel rollback <deployment address>`. This changes only the code. The database stays as it is.
+3. Open the site, sign in, and add and remove one entry.
+4. Fix the problem in a new version with a higher number. Never move or reuse a tag.
+5. After a rollback, Vercel does not make new deployments live by itself. Use `vercel promote <deployment address>` for the fixed version.
+
+Settings are fixed into each deployment, so a rollback also brings back the settings from that time.
+
+### Going back from this version to 1.1.0
+
+- Everyone stays signed in, and all entries, passwords and passkeys keep working.
+- **Two-step login is not asked for.** Version 1.1.0 does not know about it, so a password alone is enough until the newer version is back.
+- Login delays for one account, email confirmation, the device list, and the photo limits per day and month are missing too. Version 1.1.0 still limits requests. Keep photo estimates off while it is live.
+
+## Database
+
+Restore a backup only if data was damaged, because everything saved after the backup is lost.
+
+1. Create a **new** database from the backup. Leave the damaged one alone.
+2. Point `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` at it, and deploy.
+3. Keep the old database until the owner has checked the site.
+
+## Local copy
+
+Stop the app, copy the `data` folder somewhere safe, then `git switch --detach <tag>`, `npm install` and `npm start`.
+
+## Android app
+
+Android does not install a lower version over a higher one, and uninstalling deletes the diary.
+
+1. Do not uninstall. Make a backup in the app's Settings first.
+2. Release the earlier code again with a **higher** version number, signed with the same key.
+3. Install it over the current app. The diary stays.
