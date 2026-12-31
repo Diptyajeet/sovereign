@@ -1,20 +1,18 @@
-// Photo estimates go through your own Sovereign server, which holds the Claude key.
-// The key is never in this app. The password is used once to sign in and is not stored.
-import { api, phone } from './lib.js';
-import { cleanAddress } from './address.js';
+// Photo estimates go through the person's Sovereign website account. The website holds the Claude key and passes the
+// photo to Anthropic. The key is never in this app.
+import { api } from './lib.js';
 import { call } from './server.js';
+import { signOut } from './sync.js';
 
-export async function connect({ address, email, password }) {
-  const at = cleanAddress(address, (await phone.about()).http);
-  const r = await call(at, '/auth/login', { email: email.trim(), password });
-  if (r.data.two_step) throw new Error('This account uses two-step login, which photo estimates in this app do not support yet.');
-  if (!r.cookie) throw new Error('Something answered at that address, but it is not a Sovereign server.');
-  return api('PUT', '/photo', { address: at, email: email.trim(), cookie: r.cookie });
-}
-export const disconnect = () => api('PUT', '/photo', null);
+/** Uses the sign-in that sync already has. It follows sync, so it ends when sync is stopped. */
+export const connectWithSync = () => api('PUT', '/photo', { sync: true });
+export const connect = async ({ address, email, cookie }) => { const old = await api('GET', '/photo'); const link = await api('PUT', '/photo', { address, email, cookie }); if (old && !old.sync) signOut(old); return link; };
+export async function disconnect() { const old = await api('GET', '/photo'); const link = await api('PUT', '/photo', null); if (old && !old.sync) signOut(old); return link; }
 
-export async function estimate(link, photo, note) {
+export async function estimate(photo, note) {
   try {
+    const link = await api('GET', '/photo');
+    if (!link) throw Object.assign(new Error('Photo estimates are off. Turn them on in settings.'), { status: 0 });
     const { data } = await call(link.address, '/food/analyze', { mediaType: photo.mediaType, data: photo.data, note }, link.cookie);
     const n = (v, max) => Math.min(max, Math.max(0, Number(v) || 0));
     const items = (Array.isArray(data.items) ? data.items : []).slice(0, 20).map((i) => ({
@@ -23,8 +21,8 @@ export async function estimate(link, photo, note) {
     }));
     return { found: !!data.is_food && items.length > 0, items, confidence: data.confidence, note: String(data.note ?? '') };
   } catch (e) {
-    if (e.status === 401) throw Object.assign(new Error('Your sign-in for photo estimates has expired. Connect again in settings.'), { code: 'signin' });
-    if (e.code === 'not_configured') throw new Error('You are connected, but the server has no Claude key yet. The web app’s README explains how to add one.');
+    if (e.status === 401) throw new Error('Your sign-in for photo estimates has ended. Sign in again in settings.');
+    if (e.code === 'not_configured') throw new Error('The website cannot estimate photos yet, because its owner has not added a Claude key. You can still search or add food by hand.');
     throw e;
   }
 }

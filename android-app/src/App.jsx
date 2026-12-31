@@ -31,6 +31,7 @@ export default function App() {
   const [date, setDate] = useState(todayStr);
   const [day, setDay] = useState(null);
   const [stats, setStats] = useState(null);
+  const [records, setRecords] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [player, setPlayer] = useState(null);
   const [leaf, setLeaf] = useState(false);
@@ -46,7 +47,7 @@ export default function App() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3600);
   }, []);
   const failed = useCallback((e) => toast(e.message, 'bad'), [toast]);
-  const reset = async () => { location.hash = ''; setDay(null); setStats(null); setSheet(null); setWalk(null); setPhotoLink(null); setDate(todayStr()); setCounting(await phone.stepStatus()); setUser(await api('GET', '/me')); };
+  const reset = async () => { location.hash = ''; setDay(null); setStats(null); setRecords(null); setSheet(null); setWalk(null); setPhotoLink(null); setDate(todayStr()); setCounting(await phone.stepStatus()); setUser(await api('GET', '/me')); };
 
   /** Shows a new version of the day and celebrates whatever it completed. */
   const show = useCallback((next, message) => {
@@ -113,7 +114,7 @@ export default function App() {
     const go = () => { if (!document.hidden) syncNow(); };
     go();
     const i = setInterval(go, 300_000); window.addEventListener('online', go); document.addEventListener('visibilitychange', go);
-    const off = watchSync((_s, got) => { if (got) api('GET', '/me').then(setUser).catch(failed); });
+    const off = watchSync((_s, got) => { api('GET', '/photo').then(setPhotoLink).catch(() => {}); if (got) api('GET', '/me').then(setUser).catch(failed); });
     return () => { clearInterval(i); window.removeEventListener('online', go); document.removeEventListener('visibilitychange', go); off(); };
   }, [ready, failed]);
   useEffect(() => {
@@ -122,6 +123,20 @@ export default function App() {
     api('GET', `/day/${date}`).then((d) => on && setDay(d)).catch(failed);
     return () => { on = false; };
   }, [ready, user, date, failed]);
+  useEffect(() => {
+    if (!ready) return undefined;
+    let on = true;
+    api('GET', '/records').then((r) => on && setRecords(r)).catch((e) => { if (on) setRecords((r) => r ?? {}); failed(e); });
+    return () => { on = false; };
+  }, [ready, user, failed]);
+  /** Saves a setting or a saved meal, or removes it when `value` is null. Resolves to true on success. */
+  const saveRecord = useCallback(async (kind, key, value) => {
+    try {
+      const kept = value === null ? await api('DELETE', `/records/${kind}/${key}`) : await api('PUT', `/records/${kind}/${key}`, { value });
+      setRecords(({ [`${kind}:${key}`]: _old, ...rest }) => (value === null ? rest : { ...rest, [`${kind}:${key}`]: kept }));
+      return true;
+    } catch (e) { failed(e); return false; }
+  }, [failed]);
   useEffect(() => {
     if (!ready || !day) return undefined;
     let on = true;
@@ -140,11 +155,11 @@ export default function App() {
   if (!user) return <Waiting />;
   if (!user.name) return <><Welcome toast={toast} onName={(name) => setUser({ ...user, name })} onRestored={setUser} onSynced={boot} /><Toasts items={toasts} /></>;
   if (!user.onboarded) return <><Onboarding user={user} onDone={(u) => { setUser(u); live.current.ready = true; sync(); }} onExit={() => setUser({ ...user, name: '' })} {...shared} /><Toasts items={toasts} /></>;
-  if (!day) return <Waiting />;
+  if (!day || !records) return <Waiting />;
 
   const log = (kind, body, message) => change('POST', `/day/${date}/${kind}`, body, message);
   const ctx = {
-    ...shared, user, setUser, day, date, setDate, stats, change, log, walk, setWalk, reset, open: setSheet, play: setPlayer,
+    ...shared, user, setUser, records, saveRecord, day, date, setDate, stats, change, log, walk, setWalk, reset, open: setSheet, play: setPlayer,
     autoSteps: !!counting?.enabled && date === todayStr(),
     addSteps: (n) => log('steps', { delta: n }, `${n > 0 ? 'Added' : 'Removed'} ${plural(Math.abs(n), 'step')}`),
     addWater: (n) => log('water', { delta: n }),

@@ -100,6 +100,8 @@ test('photo estimate reports a missing key clearly; account deletion works', asy
   assert.equal((await c('POST', '/food/analyze', photo)).status, 200);
   const r = await c('POST', '/food/analyze', { ...photo, note: 'nokey' });
   assert.equal(r.status, 503); assert.equal(r.body.code, 'not_configured');
+  process.env.PHOTOS = 'off';
+  try { const off = await c('POST', '/food/analyze', photo); assert.deepEqual([off.status, off.body.code], [503, 'paused']); } finally { delete process.env.PHOTOS; }
   assert.equal((await c('DELETE', '/account', { password: 'wrong' })).status, 403);
   assert.equal((await c('DELETE', '/account', { password: 'example-pass' })).status, 200);
   assert.equal((await c('GET', '/me')).status, 401);

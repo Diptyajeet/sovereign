@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readRecord } from '../shared/records.js';
 
 const MAX_CHANGES = 100;
 const PAGE = 400;
@@ -11,7 +12,7 @@ export const syncOn = () => !/^(off|0|false|no)$/i.test((process.env.SYNC ?? '')
  * newer. All of it happens in one transaction, and sending the same round again changes nothing.
  *
  * Who wins: the latest edit. Phones send their own clock too, so edit times can be moved to the server's clock.
- * Entries with an ID (workouts and food) are only added or deleted, and a deletion always wins.
+ * Entries with an ID (workouts and food, but not records) are only added or deleted, and a deletion always wins.
  */
 export function syncer(db, { DateStr, Profile, Workout, Food, Meal, Source, goalsFor }) {
   const Uid = z.string().regex(/^[0-9a-f]{32}$/);
@@ -28,6 +29,9 @@ export function syncer(db, { DateStr, Profile, Workout, Food, Meal, Source, goal
     z.object({ kind: z.literal('weight'), key: DateStr, at, value: Profile.shape.weight_kg }),
     z.object({ kind: z.literal('workout'), key: Uid, at, value: Workout.extend({ date: DateStr, kcal: Kcal }).nullable() }),
     z.object({ kind: z.literal('food'), key: Uid, at, value: Food.extend({ date: DateStr, meal: Meal, source: Source }).nullable() }),
+    z.object({ kind: z.literal('record'), key: z.string().max(40), at, value: z.unknown() })
+      .refine((c) => c.value === null || readRecord(c.key, c.value) !== null, 'This website cannot store that entry yet.')
+      .transform((c) => (c.value === null ? c : { ...c, value: readRecord(c.key, c.value) })),
   ]);
   const Round = z.object({
     device: Uid, since: z.number().int().min(0), now: z.number().int().min(0), seen: z.number().int().min(0),
@@ -72,6 +76,16 @@ export function syncer(db, { DateStr, Profile, Workout, Food, Meal, Source, goal
     }
     if (kind === 'weight') return [[`INSERT INTO weights (user_id, date, kg) SELECT ?, ?, ? WHERE NOT ${newer} ON CONFLICT DO UPDATE SET kg = excluded.kg`, id, key, v, ...lost], claim];
 
+    if (kind === 'record') {
+      const part = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+      if (v === null) {
+        return [[`DELETE FROM records WHERE user_id = ? AND kind = ? AND key = ? AND NOT ${newer}`, id, ...part, ...lost],
+          [`INSERT INTO sync_log (user_id, kind, key, seq, at, gone) VALUES (?, ?, ?, ${next}, ?, 1)
+            ON CONFLICT DO UPDATE SET seq = excluded.seq, at = excluded.at, gone = 1 WHERE excluded.at >= at`, id, kind, key, id, t]];
+      }
+      return [[`INSERT INTO records (user_id, kind, key, value) SELECT ?, ?, ?, ? WHERE NOT ${newer} ON CONFLICT DO UPDATE SET value = excluded.value`, id, ...part, JSON.stringify(v), ...lost], claim];
+    }
+
     const table = `${kind}s`;
     if (v === null) {
       return [[`DELETE FROM ${table} WHERE user_id = ? AND id = (SELECT row_id FROM sync_log WHERE user_id = ? AND kind = ? AND key = ?)`, id, id, kind, key],
@@ -88,13 +102,14 @@ export function syncer(db, { DateStr, Profile, Workout, Food, Meal, Source, goal
   }
 
   const SELECT = `SELECT l.kind, l.key, l.seq, l.gone, d.steps, d.water, d.steps_goal, d.workout_goal, d.water_goal, d.calorie_goal, COALESCE(c.steps, 0) AS counted, k.kg,
-      w.date AS w_date, w.type, w.minutes, w.detail, w.kcal AS w_kcal, f.date AS f_date, f.meal, f.name, f.portion, f.kcal, f.protein, f.carbs, f.fat, f.source
+      w.date AS w_date, w.type, w.minutes, w.detail, w.kcal AS w_kcal, f.date AS f_date, f.meal, f.name, f.portion, f.kcal, f.protein, f.carbs, f.fat, f.source, x.value AS record
     FROM sync_log l
     LEFT JOIN days d ON l.kind IN ('goals', 'water', 'typed', 'count') AND d.user_id = l.user_id AND d.date = l.key
     LEFT JOIN day_counted c ON l.kind IN ('typed', 'count') AND c.user_id = l.user_id AND c.date = l.key
     LEFT JOIN weights k ON l.kind = 'weight' AND k.user_id = l.user_id AND k.date = l.key
     LEFT JOIN workouts w ON l.kind = 'workout' AND w.id = l.row_id AND w.user_id = l.user_id
     LEFT JOIN foods f ON l.kind = 'food' AND f.id = l.row_id AND f.user_id = l.user_id
+    LEFT JOIN records x ON l.kind = 'record' AND x.user_id = l.user_id AND x.kind = substr(l.key, 1, instr(l.key, ':') - 1) AND x.key = substr(l.key, instr(l.key, ':') + 1)
     WHERE l.user_id = ? AND (l.seq > ? OR l.kind || ':' || l.key IN (SELECT value FROM json_each(?))) ORDER BY l.seq LIMIT ${PAGE}`;
 
   function valueOf(r, u) {
@@ -109,6 +124,7 @@ export function syncer(db, { DateStr, Profile, Workout, Food, Meal, Source, goal
       case 'typed': return r.steps - r.counted;
       case 'count': return r.counted;
       case 'weight': return r.kg;
+      case 'record': return r.record === null ? null : JSON.parse(r.record);
       case 'workout': return r.type && { date: r.w_date, type: r.type, minutes: r.minutes, detail: r.detail, kcal: r.w_kcal };
       default: return r.name === null ? null : { date: r.f_date, meal: r.meal, name: r.name, portion: r.portion, kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat, source: r.source };
     }

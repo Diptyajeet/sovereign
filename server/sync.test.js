@@ -285,3 +285,77 @@ test('deleting the account removes everything sync stored', async () => {
   for (const t of ['sync_log', 'step_counts', 'day_counted', 'sync_busy']) assert.equal((await db.all(`SELECT * FROM ${t} WHERE user_id = ?`, id)).length, 0, t);
   await assert.rejects(a.sync()); assert.equal((await a.day()).steps, 50);
 });
+
+test('saved meals and settings: limits, export, deletion and privacy between accounts', async () => {
+  const one = await account(); const two = await account(); const key = '0'.repeat(31);
+  const meal = { name: 'Usual lunch', items: [{ name: 'Rice', portion: '1 cup', kcal: 205, protein: 4, carbs: 45, fat: 0 }] };
+  assert.deepEqual(await one.web('PUT', `/records/meal/${key}1`, { value: { ...meal, extra: 'x' } }), meal);
+  await one.web('PUT', '/records/activity/me', { value: { level: 'active' } });
+  assert.deepEqual(Object.keys(await one.web('GET', '/records')).sort(), ['activity:me', `meal:${key}1`]);
+  assert.deepEqual(await two.web('GET', '/records'), {});
+  for (const [path, value] of [['meal/short', meal], ['activity/me', { level: 'lazy' }], [`meal/${key}2`, { name: '', items: [] }]]) await assert.rejects(one.web('PUT', `/records/${path}`, { value }), { status: 400 });
+  await assert.rejects(one.web('PUT', '/records/__proto__/me', { value: {} }), { status: 404 });
+  assert.equal((await one.web('GET', '/export')).records.length, 2);
+  for (let i = 0; i < 99; i++) await one.web('PUT', `/records/meal/${String(i).padStart(32, 'a')}`, { value: meal });
+  await assert.rejects(one.web('PUT', `/records/meal/${key}3`, { value: meal }), { status: 400 });
+  await one.web('PUT', `/records/meal/${key}1`, { value: { ...meal, name: 'Changed' } });
+  await one.web('DELETE', `/records/meal/${key}1`); await one.web('PUT', `/records/meal/${key}3`, { value: meal });
+  const id = (await one.web('GET', '/me')).id;
+  await one.web('DELETE', '/account', { password: 'example-pass' });
+  for (const t of ['records', 'sync_log', 'sync_busy']) assert.equal((await db.get(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`, id)).n, 0, t);
+  // An older version deletes the person without knowing this table.
+  const old = (await two.web('GET', '/me')).id; await two.web('PUT', '/records/activity/me', { value: { level: 'very' } });
+  await db.run('DELETE FROM users WHERE id = ?', old);
+  for (const t of ['records', 'sync_log', 'sync_busy']) assert.equal((await db.get(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`, old)).n, 0, t);
+});
+
+test('saved meals and settings sync both ways, the latest edit wins, and deletions travel', async () => {
+  const { acc, a, b } = await pair(); const key = 'c'.repeat(32); const value = { name: 'Dal and rice', items: [{ name: 'Dal', portion: '', kcal: 200, protein: 12, carbs: 30, fat: 4 }] };
+  await a.api('PUT', `/records/meal/${key}`, { value }); await acc.web('PUT', '/records/activity/me', { value: { level: 'active' } });
+  await settle(a, b);
+  for (const all of [await a.api('GET', '/records'), await b.api('GET', '/records'), await acc.web('GET', '/records')]) assert.deepEqual(all, { [`meal:${key}`]: value, 'activity:me': { level: 'active' } });
+  a.net.drop = true; await a.api('PUT', '/records/activity/me', { value: { level: 'sitting' } }); await a.sync().catch(() => {}); await pause();
+  await b.api('PUT', '/records/activity/me', { value: { level: 'very' } }); await b.sync();
+  a.net.drop = false; await settle(a, b);
+  for (const all of [await a.api('GET', '/records'), await b.api('GET', '/records'), await acc.web('GET', '/records')]) assert.equal(all['activity:me'].level, 'very');
+  await acc.web('DELETE', `/records/meal/${key}`); await settle(a, b);
+  assert.equal((await a.api('GET', '/records'))[`meal:${key}`], undefined);
+  await a.api('DELETE', '/records/activity/me'); await settle(a, b);
+  assert.deepEqual(await acc.web('GET', '/records'), {}); assert.deepEqual(await b.api('GET', '/records'), {});
+});
+
+test('a phone updated from an older version fetches the records it had skipped', async () => {
+  const { acc, a } = await pair(); await acc.web('PUT', '/records/activity/me', { value: { level: 'active' } }); await a.sync();
+  const s = JSON.parse(a.disk.text); delete s.records; delete s.sync.records; a.disk.text = JSON.stringify(s); a.restart();
+  assert.deepEqual(await a.api('GET', '/records'), {}); await a.sync();
+  assert.deepEqual(await a.api('GET', '/records'), { 'activity:me': { level: 'active' } });
+});
+
+test('joining keeps the account\'s settings and adds what only the phone has', async () => {
+  const acc = await account(); const p = phone(); await p.api('PUT', '/profile', profile); const key = 'd'.repeat(32);
+  const value = { name: 'Snack', items: [{ name: 'Nuts', portion: '', kcal: 170, protein: 5, carbs: 7, fat: 15 }] };
+  await p.api('PUT', '/records/activity/me', { value: { level: 'sitting' } }); await p.api('PUT', `/records/meal/${key}`, { value });
+  await acc.web('PUT', '/records/activity/me', { value: { level: 'very' } });
+  await p.join(acc);
+  const all = { 'activity:me': { level: 'very' }, [`meal:${key}`]: value };
+  assert.deepEqual(await p.api('GET', '/records'), all); assert.deepEqual(await acc.web('GET', '/records'), all);
+  // The backup carries them, and a backup from an older version restores without them.
+  const backup = await p.api('GET', '/backup'); const other = phone(); await other.api('POST', '/restore', backup);
+  assert.deepEqual(await other.api('GET', '/records'), all);
+  const { records, ...older } = backup; await other.api('POST', '/restore', older); assert.deepEqual(await other.api('GET', '/records'), {});
+  await other.api('POST', '/restore', { ...backup, records: { ...records, 'future:me': { a: 1 }, 'activity:me': { level: 'odd' } } });
+  assert.deepEqual(Object.keys(await other.api('GET', '/records')), [`meal:${key}`]);
+});
+
+test('photo estimates can use the sign-in that sync has, and end with it', async () => {
+  const own = phone(); await assert.rejects(own.api('PUT', '/photo', { sync: true }), /Sync is off/);
+  const { acc, a } = await pair(); assert.equal(await a.api('GET', '/photo'), null);
+  const link = await a.api('PUT', '/photo', { sync: true });
+  assert.equal(link.sync, true); assert.equal(link.email, (await acc.web('GET', '/me')).email); assert.ok(link.cookie);
+  a.restart(); assert.deepEqual(await a.api('GET', '/photo'), link);
+  assert.ok(!JSON.stringify(await a.api('GET', '/backup')).includes(link.cookie));
+  await a.api('DELETE', '/sync'); assert.equal(await a.api('GET', '/photo'), null);
+  const separate = { address: 'https://example.com', email: 'a@b.c', cookie: 'x' };
+  const other = await pair(); await other.a.api('PUT', '/photo', separate); await other.a.api('DELETE', '/sync');
+  assert.deepEqual(await other.a.api('GET', '/photo'), separate);
+});

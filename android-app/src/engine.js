@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
 import { progressOf } from '../shared/goals.js';
+import { KINDS, RECORDS_VERSION, checkRecord, isKind, readRecord } from '../shared/records.js';
 import { searchFoods } from '../shared/foods.js';
 import { MAX_STEPS, clampSteps, counted, ensureDay, goalsFor, newUid, realDate, shift, total } from './state.js';
 import { adopt, applyRound, join, mark, nextRound } from './sync-state.js';
@@ -49,6 +50,8 @@ const Backup = z.object({
   workouts: z.array(Workout.extend({ id: Id, uid: Uid.optional(), date: AnyDate, kcal: z.number().min(0) })),
   foods: z.array(FoodItem.extend({ id: Id, uid: Uid.optional(), date: AnyDate, meal: Meal, source: Source })),
   weights: z.record(AnyDate, Kg),
+  // Backups from before 1.6.0 have none. Ones that a newer version made and this one cannot use are left out.
+  records: z.record(z.string(), z.unknown()).default({}).transform((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, readRecord(k, v)]).filter(([, v]) => v !== null))),
 });
 
 // What the server sends. An entry this version does not understand is skipped, never stored.
@@ -61,6 +64,7 @@ const Remote = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('weight'), key: AnyDate, value: Kg }),
   z.object({ kind: z.literal('workout'), key: Uid, value: Workout.extend({ date: AnyDate, kcal: z.number().min(0) }).nullable() }),
   z.object({ kind: z.literal('food'), key: Uid, value: FoodItem.extend({ date: AnyDate, meal: Meal, source: Source }).nullable() }),
+  z.object({ kind: z.literal('record'), key: z.string(), value: z.unknown() }).refine((c) => c.value === null || readRecord(c.key, c.value) !== null).transform((c) => (c.value === null ? c : { ...c, value: readRecord(c.key, c.value) })),
 ]);
 const Changes = z.array(z.unknown()).transform((list) => list.map((c) => Remote.safeParse(c)).filter((r) => r.success).map((r) => r.data));
 const Num = z.number().int().min(0);
@@ -68,7 +72,7 @@ const Reply = z.object({ now: Num, cursor: Num, changes: Changes, refused: z.arr
 const Link = z.object({ address: z.string(), email: z.string(), cookie: z.string(), account: z.number() });
 
 const DRAFT = { name: '', sex: 'unspecified', age: null, height_cm: null, weight_kg: null, aim: 'maintain', steps_goal: 8000, workout_goal: 1, water_goal: 8, calorie_goal: 2000, training_days: [1, 2, 3, 4, 5], favorites: ['pushup', 'squat', 'plank'] };
-const empty = () => ({ version: 1, onboarded: false, nextId: 1, profile: { ...DRAFT }, days: {}, workouts: [], foods: [], weights: {}, photo: null, sync: null });
+const empty = () => ({ version: 1, onboarded: false, nextId: 1, profile: { ...DRAFT }, days: {}, workouts: [], foods: [], weights: {}, records: {}, photo: null, sync: null });
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
 
 /**
@@ -183,13 +187,25 @@ export function createEngine({ load, save, now = () => new Date(), edited = () =
       s.profile.weight_kg = s.weights[Object.keys(s.weights).sort().at(-1)];
       return user(s);
     },
+    'PUT /records/:/:': (s, [kind, key], body) => {
+      if (!isKind(kind)) throw fail(404, 'Not found.');
+      const value = checkRecord(kind, key, body.value); const name = `${kind}:${key}`;
+      if (!s.records[name] && Object.keys(s.records).filter((k) => k.startsWith(`${kind}:`)).length >= KINDS[kind].max) throw fail(400, `You can keep up to ${KINDS[kind].max} of these. Delete one first.`);
+      s.records[name] = value;
+      return value;
+    },
+    'DELETE /records/:/:': (s, [kind, key]) => { delete s.records[`${kind}:${key}`]; return { ok: true }; },
     // The phone's own count for each day. It replaces the previous count, so repeating a sync is harmless.
     'POST /steps/sync': (s, _p, body) => {
       const b = z.object({ days: z.record(AnyDate, Count) }).parse(body);
       for (const [date, n] of Object.entries(b.days)) if (date <= shift(today(), 1) && (n > 0 || s.days[date])) ensureDay(s, date).auto = Math.min(MAX_STEPS, n);
       return { ok: true };
     },
-    'PUT /photo': (s, _p, body) => { s.photo = z.object({ address: z.string(), email: z.string(), cookie: z.string() }).nullable().parse(body); return s.photo; },
+    'PUT /photo': (s, _p, body) => {
+      const b = z.union([z.object({ sync: z.literal(true) }), z.object({ address: z.string(), email: z.string(), cookie: z.string() })]).nullable().parse(body);
+      if (b?.sync && !s.sync) throw fail(400, 'Sync is off.');
+      s.photo = b; return photoLink(s);
+    },
     'POST /restore': (s, _p, body) => {
       const r = Backup.safeParse(body);
       if (!r.success) throw fail(400, 'That file is not a Sovereign backup, or it is damaged. Nothing was changed.');
@@ -221,10 +237,12 @@ export function createEngine({ load, save, now = () => new Date(), edited = () =
       return syncStatus(s);
     },
     'POST /sync/expired': (s, _p, body) => { if (s.sync && s.sync.cookie === body?.cookie) s.sync.expired = true; return syncStatus(s); },
-    'DELETE /sync': (s) => { s.sync = null; return syncStatus(s); },
+    'DELETE /sync': (s) => { s.sync = null; if (s.photo?.sync) s.photo = null; return syncStatus(s); },
   };
+  /** Photo estimates use their own sign-in, or the one sync has at this moment. */
+  const photoLink = (s) => (s.photo?.sync ? (s.sync ? { sync: true, address: s.sync.address, email: s.sync.email, cookie: s.sync.cookie } : null) : s.photo);
   // Each start gets a new device ID, which also tells late answers from an earlier start apart.
-  const begin = (s, b) => { s.sync = { ...b.link, device: newUid(), cursor: b.cursor, seen: b.now, last: +now(), v: 0, dirty: {}, expired: false }; };
+  const begin = (s, b) => { s.sync = { ...b.link, device: newUid(), cursor: b.cursor, seen: b.now, last: +now(), records: RECORDS_VERSION, v: 0, dirty: {}, expired: false }; };
   const syncStatus = (s) => (s.sync ? { on: true, address: s.sync.address, email: s.sync.email, last: s.sync.last, expired: s.sync.expired, waiting: Object.keys(s.sync.dirty).length } : { on: false });
   function remove(s, list, id) {
     const i = s[list].findIndex((x) => x.id === Number(id));
@@ -237,7 +255,9 @@ export function createEngine({ load, save, now = () => new Date(), edited = () =
     'GET /day/:': (s, [d]) => readDay(s, readDate(d)),
     'GET /stats/:': (s, [d]) => stats(s, readDate(d)),
     'GET /foods/search/:': (_s, [q]) => searchFoods(q.slice(0, 60)),
-    'GET /photo': (s) => s.photo,
+    'GET /records': (s) => Object.fromEntries(Object.entries(s.records).filter(([k]) => !KINDS[k.split(':')[0]]?.long)),
+    'GET /records/:': (s, [kind]) => Object.fromEntries(Object.entries(s.records).filter(([k]) => k.startsWith(`${kind}:`)).sort(([a], [b]) => (a < b ? -1 : 1))),
+    'GET /photo': (s) => photoLink(s),
     'GET /sync': (s) => syncStatus(s),
     'GET /sync/next': (s, _p, body) => (s.sync && !s.sync.expired ? nextRound(s, +now(), body?.tried) : null),
     'GET /sync/key': (s) => s.sync && { address: s.sync.address, cookie: s.sync.cookie },
@@ -247,7 +267,7 @@ export function createEngine({ load, save, now = () => new Date(), edited = () =
       begin(copy, { link: {}, cursor: 0, now: 0 });
       return join(copy, changes, today(), +now());
     },
-    'GET /backup': (s) => ({ app: 'sovereign', version: 1, profile: s.profile, days: Object.fromEntries(Object.entries(s.days).map(([date, { others, ...d }]) => [date, { ...d, auto: counted({ ...d, others }) }])), workouts: s.workouts, foods: s.foods, weights: s.weights }),
+    'GET /backup': (s) => ({ app: 'sovereign', version: 1, profile: s.profile, days: Object.fromEntries(Object.entries(s.days).map(([date, { others, ...d }]) => [date, { ...d, auto: counted({ ...d, others }) }])), workouts: s.workouts, foods: s.foods, weights: s.weights, records: s.records }),
   };
 
   const match = (table, method, path) => {

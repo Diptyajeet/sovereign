@@ -1,11 +1,12 @@
 // What sync does to the diary on the phone: which entries wait to be sent, how the server's answer is stored, and how
 // two diaries are joined the first time. No network here, see sync.js.
+import { RECORDS_VERSION } from '../shared/records.js';
 import { GOALS, counted, ensureDay, goalsFor, newUid, pick, total } from './state.js';
 
 const PROFILE = ['name', 'sex', 'age', 'height_cm', 'aim', ...GOALS, 'training_days', 'favorites'];
 const FIELDS = { workout: ['date', 'type', 'minutes', 'detail', 'kcal'], food: ['date', 'meal', 'name', 'portion', 'kcal', 'protein', 'carbs', 'fat', 'source'] };
 const LIST = { workout: 'workouts', food: 'foods' };
-const RANK = ['profile', 'goals', 'typed', 'count', 'water', 'weight', 'workout', 'food']; // a new day's own goals must arrive before its entries
+const RANK = ['profile', 'goals', 'typed', 'count', 'water', 'weight', 'workout', 'food', 'record']; // a new day's own goals must arrive before its entries
 const split = (k) => { const i = k.indexOf(':'); return [k.slice(0, i), k.slice(i + 1)]; };
 export const MAX_CHANGES = 100;
 
@@ -21,6 +22,7 @@ function items(s) {
   }
   for (const [date, kg] of Object.entries(s.weights)) m.set(`weight:${date}`, JSON.stringify(kg));
   for (const kind of ['workout', 'food']) for (const x of s[LIST[kind]]) m.set(`${kind}:${x.uid}`, JSON.stringify(pick(x, FIELDS[kind])));
+  for (const [k, v] of Object.entries(s.records)) m.set(`record:${k}`, JSON.stringify(v));
   return m;
 }
 const touch = (s, k, at) => { s.sync.dirty[k] = { at, v: ++s.sync.v }; };
@@ -42,6 +44,8 @@ export function mark(from, next, at) {
 /** Entries saved by an older version of the app, which knows nothing about sync, still have to be sent. */
 export function adopt(s, at) {
   for (const kind of ['workout', 'food']) for (const x of s[LIST[kind]]) if (!x.uid) { x.uid = newUid(); touch(s, `${kind}:${x.uid}`, at); }
+  // An older version skipped the records it did not know, so everything is fetched once more.
+  if (s.sync.records !== RECORDS_VERSION) { s.sync.records = RECORDS_VERSION; s.sync.cursor = 0; }
 }
 
 /** The next changes to send, leaving out the ones in `tried`. */
@@ -52,7 +56,7 @@ export function nextRound(s, now, tried = {}) {
   const send = keys.slice(0, MAX_CHANGES);
   const changes = send.map((k) => {
     const [kind, key] = split(k);
-    return { kind, key, at: dirty[k].at, value: all.has(k) ? JSON.parse(all.get(k)) : LIST[kind] ? null : 0 };
+    return { kind, key, at: dirty[k].at, value: all.has(k) ? JSON.parse(all.get(k)) : LIST[kind] || kind === 'record' ? null : 0 };
   });
   return { address, cookie, sent: Object.fromEntries(send.map((k) => [k, dirty[k].v])), body: { device, since: cursor, seen, now, changes } };
 }
@@ -61,6 +65,7 @@ export function nextRound(s, now, tried = {}) {
 function put(s, { kind, key, value }) {
   if (kind === 'profile') { s.profile = { ...value, weight_kg: s.profile.weight_kg }; s.onboarded = true; return; }
   if (kind === 'weight') { s.weights[key] = value; return; }
+  if (kind === 'record') { if (value === null) delete s.records[key]; else s.records[key] = value; return; }
   if (LIST[kind]) {
     const list = s[LIST[kind]]; const i = list.findIndex((x) => x.uid === key);
     if (value === null) { if (i >= 0) list.splice(i, 1); return; }
@@ -104,7 +109,7 @@ const same = { workout: (x) => JSON.stringify([x.date, x.type, x.minutes, x.deta
 export function join(s, changes, today, at) {
   const account = new Map(changes.map((c) => [`${c.kind}:${c.key}`, c]));
   const out = { phone: size(s), same: 0, removed: 0, bothDays: 0, goals: account.has('profile:') ? 'account' : 'phone' };
-  const theirs = { days: {}, workouts: [], foods: [], weights: {}, profile: s.profile, nextId: 1 };
+  const theirs = { days: {}, workouts: [], foods: [], weights: {}, records: {}, profile: s.profile, nextId: 1 };
   for (const c of account.values()) if (c.kind !== 'profile') put(theirs, c);
   out.account = size(theirs);
 
@@ -138,6 +143,8 @@ export function join(s, changes, today, at) {
     if (day.manual !== (other?.manual ?? 0)) touch(s, `typed:${date}`, at);
   }
   for (const date of Object.keys(weights)) if (!account.has(`weight:${date}`)) touch(s, `weight:${date}`, at);
+  // Settings and saved meals: the account's copy wins, and what only the phone has is added.
+  for (const k of Object.keys(s.records)) if (!account.has(`record:${k}`)) touch(s, `record:${k}`, at);
   latestWeight(s);
   if (!account.has('profile:') && s.onboarded) touch(s, 'profile:', at);
   if (account.has('profile:') && !account.has(`goals:${today}`)) goalsToday(s, today, at);

@@ -162,3 +162,9 @@ main { min-width: 0; } .page { max-width: 1120px; margin: 0 auto; padding: 1.6re
   .sheet-layer { place-items: end center; padding: 0; } .sheet { width: 100%; max-height: 92dvh; border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom); } .walk-pill { bottom: calc(4.9rem + env(safe-area-inset-bottom)); right: .9rem; } .savebar { bottom: 5rem; } .savebar span { display: none; } .savebar .btn { flex: 1; } .badges { grid-template-columns: repeat(2, minmax(0, 1fr)); } .heat i { height: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Food editing, saved meals and the calorie check */
+.draft .log li { flex-wrap: wrap; } .edit-food { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .7rem; align-items: end; padding: .3rem 0 .6rem; } .icon-btn.quiet.on, .again:hover { color: var(--gold-ink) !important; }
+.save-meal { display: inline-flex; align-items: center; gap: .3rem; font-size: .92rem; } .slab-head:has(.save-meal) h2 { margin-right: auto; }
+.results.saved li { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; } .results.saved li > button:first-child { flex: 1; width: auto; min-width: 0; text-align: left; } .results.saved small { display: block; }
+.budget .row { justify-content: flex-start; } .offer { font: 500 1.5rem var(--num); font-variant-numeric: tabular-nums; } .offer b { color: var(--gold-ink); }

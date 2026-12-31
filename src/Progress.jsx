@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'motion/react';
 import { Award, Flame, Lock } from 'lucide-react';
 import { Segmented } from './ui.jsx';
+import { BudgetCheck } from './Budget.jsx';
 import { WeightSheet } from './Sheets.jsx';
 import { fmtDate, num, plural } from './lib.js';
 
@@ -63,6 +64,7 @@ export default function Progress(ctx) {
         <Bars title="Minutes trained" data={data} k="minutes" unit="min" />
         <Weight weights={stats.weights} onLog={() => setWeigh(true)} />
       </div>
+      <BudgetCheck {...ctx} />
       <button className="link" aria-expanded={table} onClick={() => setTable(!table)}>{table ? 'Hide the table' : 'Show these numbers as a table'}</button>
       {table && <div className="slab tablewrap"><table><thead><tr><th>Date</th><th>Steps</th><th>Workouts</th><th>Minutes</th><th>Water</th><th>kcal</th></tr></thead><tbody>{[...data].reverse().map((d) => <tr key={d.date}><td>{short(d.date)}</td><td>{num(d.steps)}</td><td>{d.workouts}</td><td>{d.minutes}</td><td>{d.water}</td><td>{num(d.kcal)}</td></tr>)}</tbody></table></div>}
       <section className="slab"><header className="slab-head"><h2>Last 12 weeks</h2><span className="legend">0 goals{[0, 1, 2, 3, 4].map((n) => <i key={n} className={`g${n}`} />)}4 goals</span></header>

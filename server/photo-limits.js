@@ -1,4 +1,6 @@
 const setting = (name, fallback) => { const v = process.env[name]; const n = Number(v); return v?.trim() && Number.isInteger(n) && n >= 0 ? n : fallback; };
+/** `PHOTOS=off` stops all photo estimates, for example when they cost too much. */
+export const photosOn = () => !/^(off|0|false|no)$/i.test((process.env.PHOTOS ?? '').trim());
 export const photoCaps = () => ({ user: setting('PHOTO_DAILY_PER_USER', 10), day: setting('PHOTO_DAILY_SITE', 50), month: setting('PHOTO_MONTHLY_SITE', 500) });
 
 /**

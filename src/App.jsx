@@ -29,6 +29,7 @@ export default function App() {
   const [date, setDate] = useState(todayStr);
   const [day, setDay] = useState(null);
   const [stats, setStats] = useState(null);
+  const [records, setRecords] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [player, setPlayer] = useState(null);
   const [leaf, setLeaf] = useState(false);
@@ -41,7 +42,7 @@ export default function App() {
     setToasts((t) => [...t.slice(-2), { id, text, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3600);
   }, []);
-  const reset = () => { setUser(null); setDay(null); setStats(null); setSheet(null); setDate(todayStr()); setWalk(null); location.hash = ''; };
+  const reset = () => { setUser(null); setDay(null); setStats(null); setRecords(null); setSheet(null); setDate(todayStr()); setWalk(null); location.hash = ''; };
   const failed = useCallback((e) => { if (e.status === 401) reset(); else toast(e.message, 'bad'); }, [toast]);
 
   const boot = () => { setBootError(''); api('GET', '/auth/options').then(setOptions).catch(() => setOptions({})); api('GET', '/me').then(setUser).catch((e) => (e.status === 401 ? setUser(null) : setBootError(e.message))); };
@@ -73,6 +74,20 @@ export default function App() {
     return () => { on = false; };
   }, [ready, user, date, failed]);
   useEffect(() => {
+    if (!ready) return undefined;
+    let on = true;
+    api('GET', '/records').then((r) => on && setRecords(r)).catch((e) => { if (on) setRecords((r) => r ?? {}); failed(e); });
+    return () => { on = false; };
+  }, [ready, user, failed]);
+  /** Saves a setting or a saved meal, or removes it when `value` is null. Resolves to true on success. */
+  const saveRecord = useCallback(async (kind, key, value) => {
+    try {
+      const kept = value === null ? await api('DELETE', `/records/${kind}/${key}`) : await api('PUT', `/records/${kind}/${key}`, { value });
+      setRecords(({ [`${kind}:${key}`]: _old, ...rest }) => (value === null ? rest : { ...rest, [`${kind}:${key}`]: kept }));
+      return true;
+    } catch (e) { failed(e); return false; }
+  }, [failed]);
+  useEffect(() => {
     if (!ready || !day) return undefined;
     let on = true;
     api('GET', `/stats?to=${todayStr()}`).then((s) => on && setStats(s)).catch(failed);
@@ -96,11 +111,11 @@ export default function App() {
   if (user === undefined || (!options && (!user || resetToken))) return <div className="boot">{bootError ? <><p>{bootError}</p><button className="btn gold" onClick={boot}>Try again</button></> : <span className="boot-mark" role="status" aria-label="Loading" />}</div>;
   if (!user || resetToken) return <><Auth options={options} resetToken={resetToken} onDone={(u) => { setResetToken(undefined); setUser(u); }} /><Toasts items={toasts} /></>;
   if (!user.onboarded) return <><Onboarding user={user} onDone={setUser} onSignOut={() => api('POST', '/auth/logout').then(reset, failed)} /><Toasts items={toasts} /></>;
-  if (!day) return <div className="boot"><span className="boot-mark" role="status" aria-label="Loading" /></div>;
+  if (!day || !records) return <div className="boot"><span className="boot-mark" role="status" aria-label="Loading" /></div>;
 
   const log = (kind, body, message) => change('POST', `/day/${date}/${kind}`, body, message);
   const ctx = {
-    user, setUser, options, day, date, setDate, stats, toast, failed, change, log, walk, setWalk,
+    user, setUser, options, records, saveRecord, day, date, setDate, stats, toast, failed, change, log, walk, setWalk,
     open: setSheet, play: setPlayer, signOut: () => api('POST', '/auth/logout').then(reset, failed), reset,
     addSteps: (n) => log('steps', { delta: n }, `${n > 0 ? 'Added' : 'Removed'} ${plural(Math.abs(n), 'step')}`),
     addWater: (n) => log('water', { delta: n }),

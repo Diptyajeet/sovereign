@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { endSession, limiter, overHttps, requireUser } from './auth.js';
 import { signIn } from './signin.js';
 import { HEADERS, HSTS } from './headers.js';
-import { returnPhoto, takePhoto } from './photo-limits.js';
+import { photosOn, returnPhoto, takePhoto } from './photo-limits.js';
 import { analyzeMeal, FoodAIError } from './food-ai.js';
 import { syncOn, syncer } from './sync.js';
+import { records } from './records.js';
 import { searchFoods } from './foods.js';
 import { ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
 import { progressOf } from '../shared/goals.js';
@@ -140,7 +141,7 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
     // Named one by one, because a hosted database may not apply ON DELETE CASCADE.
     await db.batch([
       ['UPDATE photo_uses SET user_id = NULL WHERE user_id = ?', req.user.id], // the count stays, without the person
-      ...['sessions', 'devices', 'tokens', 'two_step', 'recovery_codes', 'passkeys', 'identities', 'days', 'workouts', 'foods', 'weights', 'sync_log', 'step_counts', 'day_counted'].map((t) => [`DELETE FROM ${t} WHERE user_id = ?`, req.user.id]),
+      ...['sessions', 'devices', 'tokens', 'two_step', 'recovery_codes', 'passkeys', 'identities', 'days', 'workouts', 'foods', 'weights', 'records', 'sync_log', 'step_counts', 'day_counted'].map((t) => [`DELETE FROM ${t} WHERE user_id = ?`, req.user.id]),
       ['DELETE FROM users WHERE id = ?', req.user.id],
     ]);
   }));
@@ -188,6 +189,7 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
   app.post('/api/food/analyze', photoLimit, route(async (req) => {
     const photo = parse(Photo, req.body);
     if (!req.user.verified) throw new FoodAIError('verify_email', 'Confirm your email in Settings to use photo estimates. You can still add food by name.', 403);
+    if (!photosOn()) throw new FoodAIError('paused', 'Photo estimates are paused on this website. You can still search for food or add it by hand.', 503);
     const { id, full } = await takePhoto(db, req.user.id);
     if (full) {
       throw new FoodAIError('photo_limit', full === 'user' ? 'You have used all your photo estimates for today. You can still search for food or add it by hand.'
@@ -198,6 +200,8 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
       throw e;
     }
   }));
+
+  records(app, db, { route, fail });
 
   // ---- Sync with the phone app
   const sync = syncer(db, { DateStr, Profile, Workout, Food, Meal, Source, goalsFor });
@@ -266,15 +270,16 @@ export function createApp(db, { analyze = analyzeMeal, ...services } = {}) {
     };
   }));
   app.get('/api/export', route(async (req, res) => {
-    const [days, workouts, foods, weights, devices, photos, counted_steps] = (await db.batch([
+    const [days, workouts, foods, weights, devices, photos, counted_steps, saved] = (await db.batch([
       ...['days', 'workouts', 'foods', 'weights'].map((t) => [`SELECT * FROM ${t} WHERE user_id = ? ORDER BY date`, req.user.id]),
       ['SELECT name, created, seen FROM devices WHERE user_id = ? ORDER BY created', req.user.id],
       ['SELECT day, COUNT(*) AS estimates FROM photo_uses WHERE user_id = ? GROUP BY day ORDER BY day', req.user.id],
       ['SELECT date, device, steps FROM step_counts WHERE user_id = ? ORDER BY date, device', req.user.id],
+      ['SELECT kind, key, value FROM records WHERE user_id = ? ORDER BY kind, key', req.user.id],
     ])).map((rows) => rows.map(({ user_id, ...r }) => r));
     res.set('Content-Disposition', 'attachment; filename="sovereign-export.json"');
     const { id, ...profile } = publicUser(req.user);
-    return { profile, days, workouts, foods, weights, devices, photos, counted_steps };
+    return { profile, days, workouts, foods, weights, devices, photos, counted_steps, records: saved.map((x) => ({ ...x, value: JSON.parse(x.value) })) };
   }));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));

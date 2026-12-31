@@ -9,11 +9,11 @@ const NOW = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 const ID = 'lower(hex(randomblob(16)))';
 const next = (user) => `(SELECT COALESCE(MAX(seq), 0) + 1 FROM sync_log WHERE user_id = ${user})`;
 // The sync code records its own changes with the phone's edit times, so the triggers stay quiet while it works.
-const quiet = (row) => `NOT EXISTS (SELECT 1 FROM sync_busy WHERE user_id = ${row}.user_id)`;
-const log = (kind, key, { row = 'NULL', at = NOW, when = '1', user = 'NEW.user_id' } = {}) => `INSERT INTO sync_log (user_id, kind, key, row_id, seq, at)
+export const quiet = (row) => `NOT EXISTS (SELECT 1 FROM sync_busy WHERE user_id = ${row}.user_id)`;
+export const log = (kind, key, { row = 'NULL', at = NOW, when = '1', user = 'NEW.user_id' } = {}) => `INSERT INTO sync_log (user_id, kind, key, row_id, seq, at)
   SELECT ${user}, '${kind}', ${key}, ${row}, ${next(user)}, ${at} WHERE ${when}
   ON CONFLICT (user_id, kind, key) DO UPDATE SET row_id = excluded.row_id, seq = excluded.seq, at = excluded.at, gone = 0;`;
-const gone = (where) => `UPDATE sync_log SET gone = 1, row_id = NULL, seq = ${next('OLD.user_id')}, at = ${NOW} WHERE user_id = OLD.user_id AND ${where};`;
+export const gone = (where) => `UPDATE sync_log SET gone = 1, row_id = NULL, seq = ${next('OLD.user_id')}, at = ${NOW} WHERE user_id = OLD.user_id AND ${where};`;
 const PROFILE = ['name', 'sex', 'age', 'height_cm', 'aim', 'steps_goal', 'workout_goal', 'water_goal', 'calorie_goal', 'training_days', 'favorites'];
 const changed = (columns) => columns.map((c) => `NEW.${c} IS NOT OLD.${c}`).join(' OR ');
 const GOALS = ['steps_goal', 'workout_goal', 'water_goal', 'calorie_goal'];

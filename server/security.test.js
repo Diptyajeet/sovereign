@@ -347,5 +347,5 @@ test('security headers are sent, and match what Vercel sends for static files', 
 });
 test('the Android app\'s copies of shared files are identical', () => {
   const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  for (const [web, phone] of [['../shared/exercises.js', 'exercises.js'], ['../shared/goals.js', 'goals.js'], ['./foods.js', 'foods.js']]) assert.equal(read(`../android-app/shared/${phone}`), read(web), phone);
+  for (const [web, phone] of [['../shared/exercises.js', 'exercises.js'], ['../shared/goals.js', 'goals.js'], ['./foods.js', 'foods.js'], ['../shared/records.js', 'records.js']]) assert.equal(read(`../android-app/shared/${phone}`), read(web), phone);
 });
