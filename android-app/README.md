@@ -11,7 +11,7 @@ The Sovereign fitness app as an installable Android app. It works offline and ke
 - `src/sync-state.js`: which changes wait to be sent, storing the server's answer, and joining two diaries
 - `src/sync-loop.js`, `src/sync.js`: the sync rounds, signing in, and when to sync. `server/sync.test.js` in the web app tests this code against the real server.
 - `src/server.js`, `src/address.js`: calls to a Sovereign server
-- `src/photo.js`: optional photo estimates through the web app's server
+- `src/photo.js`: optional photo estimates through the website account
 - `shared/`: exercises, goal rules and foods, copied from the web app
 - `android/app/src/main/java/app/sovereign/fitness/`
   - `StepLedger.kt`: turns the phone's step counter into steps per day, including restarts and midnight. Plain Kotlin with no Android code.
@@ -88,7 +88,7 @@ Only debug builds accept plain `http`, and only for home-network addresses.
 
 1. In the web app's `.env` file, set `HOST=0.0.0.0` and restart it with `npm start`.
 2. Find the computer's address: **Settings > Network & internet > Wi-Fi > your network**, next to **IPv4 address**.
-3. In the app, open **Set up photo estimates** and enter that address, such as `192.168.1.5`, with your web app email and password.
+3. In the app, open **Turn on photo estimates**, choose **Use your own Sovereign website** and enter that address, such as `192.168.1.5`, with your web app email and password.
 
 The phone must be on the same Wi-Fi. If Windows asks whether to let Node.js through the firewall, allow it on private networks only.
 

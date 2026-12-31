@@ -23,7 +23,7 @@ Some problems do not need a rollback. Change the setting on Vercel, then deploy 
 
 | Problem | Setting |
 | --- | --- |
-| Photo estimates cost too much or fail | `PHOTO_DAILY_SITE=0` |
+| Photo estimates cost too much or fail | `PHOTOS=off` |
 | Sync misbehaves | `SYNC=off`. Phones keep everything and catch up when it is back. |
 | Too many fake accounts | `SIGNUPS=off` |
 | Emails fail | Remove `GMAIL_USER`. Reset links and email confirmation disappear until it is back. |
@@ -53,6 +53,13 @@ Settings are fixed into each deployment, so a rollback also brings back the sett
 - **Exports leave out the counted steps of each phone.** The daily totals are still included.
 - Deleting an account still removes everything sync stored.
 
+### Going back from 1.6.0 to an earlier version
+
+- Saved meals, the activity level and answers to calorie suggestions are hidden but stay in the database. They are back with 1.6.0.
+- **Exports leave them out.** Deleting an account still removes them.
+- Calorie targets that people accepted stay as they are.
+- `PHOTOS=off` is not understood. Use `PHOTO_DAILY_SITE=0` instead.
+
 ## Database
 
 Restore a backup only if data was damaged, because everything saved after the backup is lost.
@@ -72,6 +79,11 @@ Android does not install a lower version over a higher one, and uninstalling del
 1. Do not uninstall. Save a backup in the app's Settings first, and check that the file exists.
 2. Build the last good code again as a **new** release with a higher `versionCode` and version, signed with the same key.
 3. Install it over the current app. The diary stays.
+
+### Going back from 1.6.0
+
+- Saved meals and the activity level are hidden. Keep the diary file as it is: 1.6.0 finds them again.
+- Photo estimates that use the sync sign-in stop working in earlier code. Turn them off first.
 
 ### Going back from 1.5.0
 

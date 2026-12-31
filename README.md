@@ -58,8 +58,9 @@ Before you sign up:
 - **Streaks and history** with charts, a 12-week activity grid and badges
 - **Automatic step counting** on Android, including while the app is closed. On phones that have it, Health Connect can be the source instead.
 - **Guided workouts** with animated figures, sets, timers and rests: 13 exercises and 3 routines
-- **Food diary** with a built-in food list, manual entries, and protein, carbs and fat
-- **Photo calorie estimates** with Claude (optional). You can edit the results before saving.
+- **Food diary** with a built-in food list that includes Indian and Bengali dishes, saved meals, manual entries, and protein, carbs and fat
+- **Calorie target check** that compares your target with your real weight trend and suggests small steps. You decide.
+- **Photo calorie estimates** with Claude (optional). You check and edit every result before saving.
 - **Weight log** with a trend line
 - **Your data stays yours:** export from the web app, backup and restore on Android
 - **Reduced motion** support
@@ -75,7 +76,7 @@ The leaderboard is a "coming soon" page. No ranking or sharing exists yet.
 | Data | Turso database on the live site, or a SQLite file on your own computer | one encrypted file on the phone, plus a copy in your account if you turn on sync |
 | Steps | typed in, or estimated by a walk timer | counted by the phone, read from Health Connect, or typed in |
 | Works offline | needs its server | yes, except photo estimates. Sync catches up later. |
-| Photo estimates | through the server | through your web app's server |
+| Photo estimates | through the server | through your account on the website |
 
 ### Sync between them
 
@@ -126,6 +127,7 @@ All settings are optional. Copy `.env.example` to `.env` to change them.
 | `TWO_STEP_KEY` | none | Turns on two-step login. 32 random bytes as 64 hex characters; `.env.example` has a command that makes one. Keep a copy. |
 | `PHOTO_DAILY_PER_USER` | `10` | Photo estimates one person can make in a day. `0` switches them off. |
 | `PHOTO_DAILY_SITE`, `PHOTO_MONTHLY_SITE` | `50`, `500` | Photo estimates the whole site can make in a day and a month |
+| `PHOTOS` | on | Set to `off` to stop all photo estimates at once |
 | `SYNC` | on | Set to `off` to pause sync with the Android app. Phones keep everything and catch up later. |
 | `SIGNUPS` | on | Set to `off` to pause new accounts. Existing ones still work. |
 | `DB_FILE` | `data/sovereign.db` | Location of the database |
@@ -171,7 +173,7 @@ If someone uses Google or Apple with an email that already has an account, the t
 
 ## Photo calorie estimates
 
-Everything else works without this. Photo estimates use Claude (`claude-opus-5-6`), which bills your Claude Console account for each photo.
+Everything else works without this, and it is switched off on the live site until a key is added. Photo estimates use Claude (`claude-opus-5-6`), which bills your Claude Console account for each photo.
 
 1. Create an API key at https://platform.claude.com
 2. Put it in `.env` after `ANTHROPIC_API_KEY=`
@@ -189,6 +191,8 @@ To use photo estimates in the Android app, see the last section of the [installa
 - **Streak:** counts days when both the walking and workout goals are met. Rest days need only the walk. An unfinished today never breaks a streak.
 - **Changed goals:** apply from today. Past days keep the goals they had.
 - **Calories burned:** use MET values rounded from the 2024 Compendium of Physical Activities.
+- **Suggested calories:** use the Mifflin-St Jeor formula, your activity level and your aim. The later check compares your entries with your weight trend and counts 7,700 kcal for each kilogram. Exercise is never added to the target, because the activity level and steps would then be counted twice.
+- **Food values:** Indian dishes come from the [Indian Nutrient Databank](https://github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-) (Vijayakumar et al., 2024), and [`server/foods.js`](server/foods.js) names the recipe for each. Other foods are typical values. Deep-fried breads such as luchi are left out, because the databank counts all of the frying oil.
 - **Android steps:** come from the phone's step counter. See [how steps are counted](android-app/README.md#how-steps-are-counted).
 
 All calorie figures are estimates. Sovereign is not a medical device and does not give medical advice.
@@ -229,7 +233,7 @@ flowchart LR
 ├── docs/            screenshots
 └── android-app/
     ├── src/         phone interface and on-phone engine
-    ├── shared/      copies of the exercises, goal rules and foods
+    ├── shared/      copies of the exercises, goal rules, foods and saved-data rules
     ├── test/        engine tests
     └── android/     Kotlin code, step counting and its tests
 ```
@@ -265,7 +269,6 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 
 - You can use the web app before confirming your email address. Photo estimates need it confirmed.
 - Signing up with an address that already has an account says so, which tells the visitor that the account exists.
-- Accounts with two-step login cannot be used for photo estimates in the Android app yet.
 - Google sign-in and password reset emails work with real accounts on the live site. Apple sign-in has only been tested with stand-in replies.
 - The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones, and Health Connect on them, still needs testing.
 - To sync, an account needs a password. If you signed up with Google, Apple or a passkey, set one first with **Forgot password**.

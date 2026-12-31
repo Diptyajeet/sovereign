@@ -48,7 +48,7 @@ Version 1.0.0 was signed with a test key. Newer versions use a private key, so A
 3. Remove the old app.
 4. Install the new Sovereign.apk as described above.
 5. On the first screen, tap **Restore from a backup file** and choose the backup.
-6. Check your diary, then turn step counting on again in Settings. Set up photo estimates again if you use them.
+6. Check your diary, then turn step counting on again in Settings. Turn on photo estimates again if you use them.
 
 The backup from 1.0.0 is not protected by a password. Once your diary is back, save a new one with a password and delete the old file.
 
@@ -78,8 +78,12 @@ If you use two phones, a day shows the higher of their two step counts, not the 
 
 ## Photo calorie estimates (optional)
 
-These need your own copy of the Sovereign web app on an address that starts with `https://`, with a Claude key added to it. The web app's README explains the key. Claude charges the key's owner for each photo.
+These use your account on the Sovereign website. They work once the website's owner has added a Claude key, which is not the case on the live site yet. Your email address must be confirmed on the website.
 
-In the phone app, tap your initial, then **Set up photo estimates**, and enter the website's address with your web app email and password. Accounts with two-step login cannot be used here yet.
+1. In the phone app, tap your initial, then **Turn on photo estimates**.
+2. If you sync, it uses the same account. Otherwise sign in with your website email and password, and a code if you use two-step login.
+3. Take a photo under **Add food**. Check the name, portion and calories before you save. The result is an estimate.
 
-A computer at home with an `http://` address works only with a test build. See the [developer guide](README.md#photo-estimates-through-a-home-computer).
+Each photo goes to the website and on to Anthropic, the company behind Claude. Sovereign does not keep it.
+
+If you run your own copy of the website, choose **Use your own Sovereign website** and enter its `https://` address. A computer at home with an `http://` address works only with a test build. See the [developer guide](README.md#photo-estimates-through-a-home-computer).

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.0 - 2027-01-01
+
+### Added
+
+- An activity level for the calorie suggestion: sitting, light, active or very active. "Light" is the calculation used so far, so existing targets do not change.
+- A calorie target check on the Progress page. After 14 days of food entries and 4 weigh-ins, it compares what you ate with your real weight trend and explains its suggestion. Nothing changes until you accept, and a step is at most 150 kcal a week. It keeps the lowest allowed targets and never suggests eating less to anyone under 18.
+- Saved meals, and a button to log a food again today
+- More than 70 Indian and Bengali foods with household portions such as 1 roti, 1 katori and 1 piece. Search also understands names such as "machher jhol" and "payesh". The values come from the Indian Nutrient Databank.
+- Photo estimates can be paused on the server with `PHOTOS=off`
+
+### Changed
+
+- The name, portion and calories of every food can be edited before saving. Photo results are always marked as estimates, also in the diary.
+- Photo estimates in the Android app use your website account, so a computer at home is no longer needed. Accounts with two-step login work too. The app says that the photo goes to the website and on to Anthropic.
+- The database gets one new table for saved meals and settings. Earlier versions keep working with it.
+
 ## 1.5.0 - 2027-01-01
 
 Android app only. **Not tested on a real phone yet.** The [checklist](android-app/INSTALL.md#test-step-counting-on-a-real-phone) covers what is left.
