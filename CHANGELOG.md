@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.1 - 2027-01-01
+
+### Changed
+
+- A bolder logo: the throne with cut-gold sides. It is the app icon, the splash screen and the themed icon on Android, and the icon of the website.
+- A script that makes the private Android signing key, so the owner only types a password
+
 ## 1.8.0 - 2027-01-01
 
 ### Added

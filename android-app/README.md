@@ -56,25 +56,13 @@ It is a debug build for testing, signed with the debug key of the computer that 
 
 Only the project owner does this. The key proves that an update comes from you. **If you lose the key or its password, you can never update the installed app again.** Users would have to remove it and start over.
 
-1. Create the key once, in PowerShell. It asks for a password and your name. Use a long password from your password manager.
+1. Create the key once, in PowerShell, from this folder. It asks for a new password, which you should save in your password manager first.
 
    ```powershell
-   New-Item -ItemType Directory -Force "$HOME\.sovereign"
+   powershell -ExecutionPolicy Bypass -File .\make-signing-key.ps1
    ```
 
-   ```powershell
-   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -keystore "$HOME\.sovereign\release.jks" -alias sovereign -keyalg RSA -keysize 4096 -validity 10000
-   ```
-
-2. Create the text file `.sovereign\key.properties` in your user folder. Use forward slashes in the path. Both passwords are the one you just chose.
-
-   ```
-   storeFile=C:/Users/you/.sovereign/release.jks
-   storePassword=...
-   keyAlias=sovereign
-   keyPassword=...
-   ```
-
+2. It saves `release.jks` and `key.properties` in the `.sovereign` folder of your user folder. The second file holds the password, so keep both private.
 3. Keep **two private backups** of `release.jks` and its password, in different places, such as a password manager and a USB drive.
 4. Build with `gradlew.bat :app:assembleRelease`. The APK is `android/app/build/outputs/apk/release/app-release.apk`.
 5. Keep every signed APK you release.
