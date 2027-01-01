@@ -1,9 +1,14 @@
 <div align="center">
-  <img src="public/icon.svg" width="88" alt="Sovereign icon: a gold throne on three steps">
+  <img src="public/icon.svg" width="104" alt="Sovereign logo: a gold throne on three steps">
   <h1>Sovereign</h1>
   <p><strong>A daily fitness app for the web and Android, set in white marble and gold.</strong></p>
-  <p>Walk, train, drink and eat toward goals you set yourself. Each goal is a step up to the throne, and its gold edge fills as you go.</p>
-  <p><strong><a href="https://sovereign-fitness.vercel.app">Open the live site</a></strong> · <a href="https://github.com/Diptyajeet/sovereign/releases/tag/v1.0.0">Download for Android</a></p>
+  <p>Walk, train, drink, eat and sleep toward goals you set yourself. Each goal is a step up to the throne, and its gold edge fills as you go.</p>
+  <p>
+    <a href="https://github.com/Diptyajeet/sovereign/releases/latest"><img src="https://img.shields.io/github/v/release/Diptyajeet/sovereign?label=release&color=c9962b" alt="Latest release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/Diptyajeet/sovereign?color=c9962b" alt="MIT License"></a>
+    <img src="https://img.shields.io/badge/platform-web%20%7C%20Android%208%2B-23262d" alt="Platforms: web, and Android 8 or newer">
+  </p>
+  <p><strong><a href="https://sovereign-fitness.vercel.app">Open the web app</a></strong> · <strong><a href="https://github.com/Diptyajeet/sovereign/releases/latest">Download for Android</a></strong> · <a href="CHANGELOG.md">What is new</a></p>
 </div>
 
 <p align="center">
@@ -17,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/web-progress.png" width="800" alt="The web app's Progress page: streak, steps, calories, minutes trained and weight">
+  <img src="docs/screenshots/web-progress.png" width="800" alt="The web app's Progress page: streak, last week's summary, steps, calories, training and sleep">
 </p>
 
 <p align="center"><sub>Screenshots use sample data.</sub></p>
@@ -43,30 +48,44 @@
 
 **https://sovereign-fitness.vercel.app**
 
-Create an account with an email address and password, and your diary is there on any device you sign in from. The site runs on Vercel, with its data in a Turso database in Mumbai.
+Create an account with an email address or Google, and your diary is there on any device you sign in from. You can add a passkey in Settings to sign in with your fingerprint, face or device PIN. The site runs on Vercel, with its data in a Turso database in Mumbai.
 
 Before you sign up:
 
 - You stay signed in on the same browser for 30 days after your last visit.
-- Add a passkey in Settings to sign in with your fingerprint, face or device PIN.
-- Photo calorie estimates are switched off on the live site. Food search and manual entries work.
-- You can export your data or delete your account and its records at any time in Settings.
+- Photo calorie estimates and two-step login are not switched on yet on the live site.
+- You can export your data, or delete your account and its records, at any time in Settings.
 
 ## Features
 
-- **Daily goals** for steps, workouts, water and calories, with your own training days and favourite workouts
-- **Streaks and history** with charts, a 12-week activity grid and badges
-- **Automatic step counting** on Android, including while the app is closed. On phones that have it, Health Connect can be the source instead.
-- **Guided workouts** with animated figures, sets, timers and rests: 13 exercises and 3 routines
-- **Your own routines** with sets, reps and weights, a weekly plan, personal records and progress charts
+### Every day
+
+- **Goals** for steps, workouts, water and calories, with your own training days
+- **Steps** counted automatically on Android, also while the app is closed. Health Connect can be the source instead.
+- **Sleep log** with your hours and how you felt
+- **Streaks, charts, badges** and a summary that compares your last seven days with the seven before
+
+### Training
+
+- **Guided workouts:** 13 exercises and 3 routines with animated figures, sets, timers and rests
+- **Your own routines** with sets, reps and weights, and a weekly plan
+- **Personal records** and a progress chart for each exercise
+
+### Food
+
+- **Food diary** with 174 built-in foods, including Indian and Bengali dishes in portions such as 1 roti or 1 katori
+- **Saved meals** and your own entries, with protein, carbs and fat
 - **Meal plans** for a day or a week that fit your calories, protein, food type and allergies, with swaps and a shopping list. Built from plain rules, not AI.
-- **Sleep log** and a **weekly summary** that compares your last seven days with the seven before
-- **Food diary** with a built-in food list that includes Indian and Bengali dishes, saved meals, manual entries, and protein, carbs and fat
 - **Calorie target check** that compares your target with your real weight trend and suggests small steps. You decide.
 - **Photo calorie estimates** with Claude (optional). You check and edit every result before saving.
-- **Weight log** with a trend line
-- **Your data stays yours:** export from the web app, backup and restore on Android
-- **Reduced motion** support
+
+### Only on Android
+
+- **Reminders** for water, meals and workouts
+- **Home screen widget** with today's steps, water and calories
+- **App lock** with your fingerprint, face or phone PIN
+- **Encrypted diary**, and backups you can protect with a password
+- **Optional sync** with your website account
 
 The leaderboard is a "coming soon" page. No ranking or sharing exists yet.
 
@@ -96,10 +115,11 @@ Sync is optional and off until you turn it on in the Android app's Settings. The
 
 Needs Android 8 or newer.
 
-1. Download `Sovereign.apk` from the [1.0.0 release](https://github.com/Diptyajeet/sovereign/releases/tag/v1.0.0).
-2. Follow the [installation guide](android-app/INSTALL.md).
+1. On your phone, open the [latest release](https://github.com/Diptyajeet/sovereign/releases/latest) and download `Sovereign.apk`.
+2. Open the file and allow the install when Android asks. The app is not in the Play Store, so this is expected.
+3. Follow the [installation guide](android-app/INSTALL.md) for step counting, reminders and the widget.
 
-The app is not in the Play Store, so Android asks you to allow the install.
+**Coming from version 1.0.0?** Android cannot update it directly, because it was signed with a test key. [Save a backup and reinstall once](android-app/INSTALL.md#move-from-version-100). Later updates install normally.
 
 ## Run the web app
 
@@ -198,7 +218,7 @@ To use photo estimates in the Android app, see the last section of the [installa
 - **Food values:** Indian dishes come from the [Indian Nutrient Databank](https://github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-) (Vijayakumar et al., 2024), and [`shared/foods.js`](shared/foods.js) names the recipe for each. Other foods are typical values. Deep-fried breads such as luchi are left out, because the databank counts all of the frying oil.
 - **Meal plans:** each day is within 5% of your calorie target and reaches at least 90% of the protein target, or the app says that it does not. [`shared/diet.js`](shared/diet.js) lists the type and allergens of each food. This is general information, not medical advice. Always check labels if you have an allergy.
 - **Personal records:** a heavier weight counts first, then more reps. The one-rep estimate uses the Epley formula.
-- **Reminders and widget (Android only):** reminders can come several minutes late, because Android saves battery. With Health Connect as the step source, the widget's steps are as new as the last time the app was open. Reminders were tested on an emulator. The widget, and reminders that fall due during a restart, have not been seen working on a device yet.
+- **Reminders and widget (Android only):** reminders can come several minutes late, because Android saves battery. With Health Connect as the step source, the widget's steps are as new as the last time the app was open. A reminder that falls due while the phone restarts appears once it has started.
 - **Android steps:** come from the phone's step counter. See [how steps are counted](android-app/README.md#how-steps-are-counted).
 
 All calorie figures are estimates. Sovereign is not a medical device and does not give medical advice.
@@ -213,7 +233,7 @@ flowchart LR
   end
   subgraph Android
     D[React interface] --> E[On-phone engine]
-    E --> F[(JSON file)]
+    E --> F[(Encrypted file)]
     G[Kotlin step service] --> E
   end
   B -. photo estimates .-> H[Claude]
@@ -262,7 +282,7 @@ For the Android app, see [`android-app/README.md`](android-app/README.md). To ma
 - Web passwords are salted and hashed with scrypt. Sessions use HTTP-only cookies, and only a hash of each session token is stored.
 - Reset links work once, expire after an hour and sign out every device. Only a hash of each link is stored.
 - Sign-in, reset and photo requests are rate limited. Repeated wrong passwords for one account make the next try wait longer.
-- Two-step login secrets are encrypted with a key kept outside the database. Recovery codes are stored only as hashes.
+- Two-step login, when the server has a key for it, works with any authenticator app. Its secrets are encrypted with a key kept outside the database. Recovery codes are stored only as hashes.
 - A strict Content Security Policy stops the pages from loading or running anything from other sites.
 - The Android app needs no account. If you turn on sync, a copy of your profile and diary, and the steps counted by each phone, are stored in your account's database. Export and account deletion on the website include them. Without sync, they never leave the phone.
 - Sync uses your password once to sign in and does not keep it. The phone appears in your list of signed-in devices, where you can sign it out.
@@ -273,16 +293,18 @@ Never commit `.env` or `data/`. Both are ignored by Git. To report a security pr
 
 ## Known limits
 
+**Not tested yet**
+
+- The Android app on a physical phone. It was tested on an Android 15 emulator with simulated steps. Real step counting, Health Connect, and app lock with a fingerprint or face still need a check.
+- Sync between two physical phones
+- Photo estimates in the Android app with a real reply, and sign-in with Apple
+
+**Good to know**
+
+- Some phones stop background apps to save battery, which can pause step counting and delay reminders. The [installation guide](android-app/INSTALL.md) explains the setting to change.
+- To sync, an account needs a password. If you signed up with Google, Apple or a passkey, set one first with **Forgot password**.
 - You can use the web app before confirming your email address. Photo estimates need it confirmed.
 - Signing up with an address that already has an account says so, which tells the visitor that the account exists.
-- Google sign-in and password reset emails work with real accounts on the live site. Apple sign-in has only been tested with stand-in replies.
-- The Android app has been tested on an Android 15 emulator, with simulated steps. Counting on physical phones, and Health Connect on them, still needs testing.
-- To sync, an account needs a password. If you signed up with Google, Apple or a passkey, set one first with **Forgot password**.
-- Sync has been tested on the emulator and with simulated phones, not yet between two physical phones.
-- Photo estimates in the Android app have been tested only with a stand-in reply.
-- Some phones stop background apps to save battery, which can pause step counting. The installation guide explains the setting to change.
-- App lock has been tested with a PIN on the emulator. Fingerprint and face still need testing on a physical phone.
-- The Android 1.0.0 APK is a debug build. Later versions are signed release builds, and moving to them needs a [one-time reinstall](android-app/INSTALL.md#move-from-version-100).
 
 ## Licence and credits
 
