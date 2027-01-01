@@ -1,3 +1,4 @@
+import { photoAI } from './food-ai.js';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
@@ -81,7 +82,7 @@ export function signIn(db, { route, fail, publicUser, http = fetch, mail = sendM
   const expired = () => fail(410, 'This reset link has expired or was already used. Ask for a new one.');
 
   const open = express.Router();
-  open.get('/options', (_req, res) => res.json({ google: PROVIDERS.google.ready(), apple: PROVIDERS.apple.ready(), passkey: true, reset: canMail(), signups: signUpsOpen(), two_step: twoStepReady() }));
+  open.get('/options', (_req, res) => res.json({ google: PROVIDERS.google.ready(), apple: PROVIDERS.apple.ready(), passkey: true, reset: canMail(), signups: signUpsOpen(), two_step: twoStepReady(), photo_ai: photoAI() }));
 
   // ---- Email and password
   const Register = z.object({

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Photo calorie estimates can use Google Gemini instead of Claude. Set `GEMINI_API_KEY` on the server. Sovereign asks Google not to store the photos.
+
+### Changed
+
+- The website names the AI company that receives a photo before you choose one. The Android app and the privacy page name both possible companies.
+
 ## 1.8.1 - 2027-01-01
 
 ### Changed

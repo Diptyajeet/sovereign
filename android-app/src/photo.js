@@ -1,5 +1,5 @@
-// Photo estimates go through the person's Sovereign website account. The website holds the Claude key and passes the
-// photo to Anthropic. The key is never in this app.
+// Photo estimates go through the person's Sovereign website account. The website holds the AI key and passes the
+// photo to Google or Anthropic. The key is never in this app.
 import { api } from './lib.js';
 import { call } from './server.js';
 import { signOut } from './sync.js';
@@ -22,7 +22,7 @@ export async function estimate(photo, note) {
     return { found: !!data.is_food && items.length > 0, items, confidence: data.confidence, note: String(data.note ?? '') };
   } catch (e) {
     if (e.status === 401) throw new Error('Your sign-in for photo estimates has ended. Sign in again in settings.');
-    if (e.code === 'not_configured') throw new Error('The website cannot estimate photos yet, because its owner has not added a Claude key. You can still search or add food by hand.');
+    if (e.code === 'not_configured') throw new Error('The website cannot estimate photos yet, because its owner has not set them up. You can still search or add food by hand.');
     throw e;
   }
 }

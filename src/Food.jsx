@@ -56,7 +56,10 @@ export function FoodPage(ctx) {
   );
 }
 
+const AI = { google: 'Google, whose Gemini AI makes the estimate', anthropic: 'Anthropic, whose Claude AI makes the estimate' };
 function PhotoTab({ onItems }) {
+  const [ai, setAi] = useState('');
+  useEffect(() => { api('GET', '/auth/options').then((o) => setAi(o.photo_ai)).catch(() => {}); }, []);
   const [photo, setPhoto] = useState(null);
   const [note, setNote] = useState('');
   const [state, setState] = useState('idle'); // idle, busy, done
@@ -85,7 +88,7 @@ function PhotoTab({ onItems }) {
       {photo && state !== 'done' && <><Field label="Anything the photo hides? (optional)" placeholder="Cooked in ghee, half portion" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
         <button type="button" className="btn gold wide" disabled={state === 'busy'} onClick={run}>{state === 'busy' ? 'Estimating, about 10 to 20 seconds' : 'Estimate calories'}</button></>}
       {msg && <p className="callout" role="status">{msg}</p>}
-      {!photo && <p className="note">Your photo is sent to Anthropic, the company behind Claude, for the estimate. Sovereign does not keep a copy.</p>}
+      {!photo && <p className="note">Your photo is sent to {AI[ai] ?? 'Google or Anthropic, whose AI makes the estimate'}. Sovereign does not keep a copy.</p>}
     </div>
   );
 }

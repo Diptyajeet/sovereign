@@ -18,5 +18,5 @@ export async function takePhoto(db, userId, now = new Date()) {
   const { mine } = await db.get('SELECT COUNT(*) AS mine FROM photo_uses WHERE day = ? AND user_id = ?', day, userId);
   return { full: caps.user > 0 && mine >= caps.user ? 'user' : 'site' };
 }
-/** Gives an estimate back when Claude was never charged for it. */
+/** Gives an estimate back when the AI service never charged for it. */
 export const returnPhoto = (db, id) => db.run('DELETE FROM photo_uses WHERE id = ?', id);

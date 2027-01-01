@@ -77,7 +77,7 @@ Before you sign up:
 - **Saved meals** and your own entries, with protein, carbs and fat
 - **Meal plans** for a day or a week that fit your calories, protein, food type and allergies, with swaps and a shopping list. Built from plain rules, not AI.
 - **Calorie target check** that compares your target with your real weight trend and suggests small steps. You decide.
-- **Photo calorie estimates** with Claude (optional). You check and edit every result before saving.
+- **Photo calorie estimates** with Gemini or Claude (optional). You check and edit every result before saving.
 
 ### Only on Android
 
@@ -142,7 +142,9 @@ All settings are optional. Copy `.env.example` to `.env` to change them.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | none | Turns on photo calorie estimates |
+| `GEMINI_API_KEY` | none | Turns on photo calorie estimates with Google Gemini |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Another Gemini model, if you want one |
+| `ANTHROPIC_API_KEY` | none | Turns on photo calorie estimates with Claude, if there is no Gemini key |
 | `PORT` | `4600` | Port the server listens on |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to allow other devices on your network |
 | `COOKIE_SECURE` | off | Set to `1` when serving over HTTPS. Always on when hosted on Vercel. |
@@ -196,15 +198,25 @@ If someone uses Google or Apple with an email that already has an account, the t
 
 ## Photo calorie estimates
 
-Everything else works without this, and it is switched off on the live site until a key is added. Photo estimates use Claude (`claude-opus-5-6`), which bills your Claude Console account for each photo.
+Everything else works without this, and it is switched off on the live site until a key is added. Choose one AI service. If both keys are set, Gemini is used.
 
-1. Create an API key at https://platform.claude.com
-2. Put it in `.env` after `ANTHROPIC_API_KEY=`
-3. Restart with `npm start`
+| | Google Gemini | Anthropic Claude |
+|---|---|---|
+| Model | `gemini-3.5-flash-lite` | `claude-opus-5-6` |
+| Create a key at | https://aistudio.google.com/apikey | https://platform.claude.com |
+| Setting in `.env` | `GEMINI_API_KEY` | `ANTHROPIC_API_KEY` |
+| Cost | Lower. There is also a free tier for your own tests. | Higher |
 
-Each person needs a confirmed email address, and the limits in [Settings](#settings) cap what photos can cost. Days and months follow UTC. Also set a spending limit in the Claude Console.
+Add the key to `.env`, then restart with `npm start`.
 
-The key stays on the server. Photos are shrunk on your device, sent to Anthropic for the estimate, and not saved by Sovereign. This model requires 30-day data retention on Anthropic's side. If it declines a photo, the request falls back to another Claude model.
+**Use Gemini's paid tier for a public website.** On the free tier, Google may use the photos to improve its products and people may review them. Google also [requires the paid tier](https://ai.google.dev/gemini-api/terms) if people in the European Economic Area, Switzerland or the UK can use your site.
+
+Each person needs a confirmed email address, and the limits in [Settings](#settings) cap what photos can cost. Days and months follow UTC. Also set a spending limit with the AI service.
+
+The key stays on the server. Photos are shrunk on your device, sent to the AI service for the estimate, and not saved by Sovereign. The app names the service before you choose a photo.
+
+- **Gemini:** Sovereign asks Google not to store the request. Google may still keep some data for a limited time to detect abuse.
+- **Claude:** this model requires 30-day data retention on Anthropic's side. If it declines a photo, the request falls back to another Claude model.
 
 To use photo estimates in the Android app, see the last section of the [installation guide](android-app/INSTALL.md#photo-calorie-estimates-optional).
 
@@ -236,7 +248,7 @@ flowchart LR
     E --> F[(Encrypted file)]
     G[Kotlin step service] --> E
   end
-  B -. photo estimates .-> H[Claude]
+  B -. photo estimates .-> H[Gemini or Claude]
   D -. photo estimates .-> B
   E <-. optional sync .-> B
 ```
@@ -248,7 +260,7 @@ flowchart LR
 | Hosting | Vercel, Turso |
 | Android | Capacitor 7, Kotlin, Android SDK 35 |
 | Sign-in | SimpleWebAuthn (passkeys), OpenID Connect (Google, Apple), Nodemailer (account emails) |
-| Photo estimates | Anthropic TypeScript SDK |
+| Photo estimates | Gemini Interactions API, or the Anthropic TypeScript SDK |
 
 ```text
 ├── api/             entry point for Vercel
@@ -287,7 +299,7 @@ For the Android app, see [`android-app/README.md`](android-app/README.md). To ma
 - The Android app needs no account. If you turn on sync, a copy of your profile and diary, and the steps counted by each phone, are stored in your account's database. Export and account deletion on the website include them. Without sync, they never leave the phone.
 - Sync uses your password once to sign in and does not keep it. The phone appears in your list of signed-in devices, where you can sign it out.
 - The Android app's data is encrypted on the phone and left out of Google cloud backups. Backup files can have a password.
-- The Claude key is never sent to the browser or included in the Android app.
+- The AI key is never sent to the browser or included in the Android app.
 
 Never commit `.env` or `data/`. Both are ignored by Git. To report a security problem, see [`SECURITY.md`](SECURITY.md).
 

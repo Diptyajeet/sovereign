@@ -6,7 +6,7 @@ import { WEBSITE, sendCode, signIn } from './sync.js';
 import { useSync } from './Sync.jsx';
 
 const host = (a) => a.replace(/^https?:\/\//, '');
-export const PhotoPrivacy = ({ address }) => <p className="callout"><b>Photos leave your phone.</b> Each photo you estimate is sent to {host(address || WEBSITE)}, which passes it to Anthropic, the company behind Claude. Sovereign does not keep photos. Every result is an estimate that you check before saving.</p>;
+export const PhotoPrivacy = ({ address }) => <p className="callout"><b>Photos leave your phone.</b> Each photo you estimate is sent to {host(address || WEBSITE)}, which passes it to the AI service it uses: Google (Gemini) or Anthropic (Claude). Sovereign does not keep photos. Every result is an estimate that you check before saving.</p>;
 
 export function PhotoSetup({ photoLink, setPhotoLink, toast }) {
   const [open, setOpen] = useState(false);
