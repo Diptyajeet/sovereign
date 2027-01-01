@@ -119,7 +119,7 @@ The first number is the starting point. Each later number adds the difference.
 
 ## Privacy
 
-No analytics or ads, and no account needed. The interface cannot reach the internet. The only network requests are optional sync and photo estimates, sent to the website the user signs in to. Release builds accept only `https` addresses. The Claude key stays on the server and is never in the app.
+No analytics or ads, and no account needed. The interface cannot reach the internet. The only network requests are optional sync and photo estimates, sent to the website the user signs in to. Release builds accept only `https` addresses. The AI key stays on the server and is never in the app.
 
 The diary, step history and the logins for sync and photos are encrypted with AES-256-GCM. The key is held in the Android Keystore and cannot be copied off the phone, so data is left out of Google cloud backups and of direct phone-to-phone transfer. A backup or sync is the way to move. With a password they are encrypted too (PBKDF2 with 600,000 rounds, then AES-256-GCM). Without one they are readable by anyone.
 

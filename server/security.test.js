@@ -297,7 +297,7 @@ test('the whole site has a daily and a monthly limit that deleting accounts does
   for (let i = 0; i < 10; i++) assert.equal((await b('POST', '/food/analyze', PHOTO)).status, 200);
   assert.equal((await b('POST', '/food/analyze', PHOTO)).status, 429);
 });
-test('an estimate that never reached Claude is not counted', async () => {
+test('an estimate that never reached the AI service is not counted', async () => {
   const c = await verified('s@example.com');
   await c('POST', '/food/analyze', { ...PHOTO, note: 'busy' });
   assert.equal((await db.all('SELECT * FROM photo_uses')).length, 0);

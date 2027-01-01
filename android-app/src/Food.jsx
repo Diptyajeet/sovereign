@@ -91,7 +91,7 @@ function PhotoTab({ onItems, photoLink, close }) {
       {photo && state !== 'done' && <><Field label="Anything the photo hides? (optional)" placeholder="Cooked in ghee, half portion" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
         <button type="button" className="btn gold wide" disabled={state === 'busy'} onClick={run}>{state === 'busy' ? 'Estimating, about 10 to 20 seconds' : 'Estimate calories'}</button></>}
       {msg && <p className="callout" role="status">{msg}</p>}
-      {!photo && <p className="note">Your photo is sent to {photoLink.address.replace(/^https?:\/\//, '')} and on to Anthropic, the company behind Claude, for the estimate. Sovereign does not keep a copy.</p>}
+      {!photo && <p className="note">Your photo is sent to {photoLink.address.replace(/^https?:\/\//, '')} and on to the AI service that website uses, Google (Gemini) or Anthropic (Claude), for the estimate. Sovereign does not keep a copy.</p>}
     </div>
   );
 }

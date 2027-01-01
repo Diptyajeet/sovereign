@@ -90,12 +90,12 @@ If you use two phones, a day shows the higher of their two step counts, not the 
 
 ## Photo calorie estimates (optional)
 
-These use your account on the Sovereign website. They work once the website's owner has added a Claude key, which is not the case on the live site yet. Your email address must be confirmed on the website.
+These use your account on the Sovereign website. They work once the website's owner has added a Gemini or Claude key, which is not the case on the live site yet. Your email address must be confirmed on the website.
 
 1. In the phone app, tap your initial, then **Turn on photo estimates**.
 2. If you sync, it uses the same account. Otherwise sign in with your website email and password, and a code if you use two-step login.
 3. Take a photo under **Add food**. Check the name, portion and calories before you save. The result is an estimate.
 
-Each photo goes to the website and on to Anthropic, the company behind Claude. Sovereign does not keep it.
+Each photo goes to the website and on to the AI service it uses: Google (Gemini) or Anthropic (Claude). Sovereign does not keep it.
 
 If you run your own copy of the website, choose **Use your own Sovereign website** and enter its `https://` address. A computer at home with an `http://` address works only with a test build. See the [developer guide](README.md#photo-estimates-through-a-home-computer).
