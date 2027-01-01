@@ -33,7 +33,7 @@ export function StepsSheet({ isOpen, close, addSteps, day, date, walk, setWalk, 
     <Sheet open={isOpen} onClose={close} title="Walking">
       <div className="big-num">{num(day.steps)}<small>of {num(day.steps_goal)} steps</small></div>
       {isToday && <Counting counting={counting} setCounting={setCounting} toast={toast} />}
-      {day.auto > 0 && <dl className="facts"><div><dt>Counted by phone</dt><dd>{num(day.auto)}</dd></div><div><dt>Added by you</dt><dd>{num(day.manual)}</dd></div></dl>}
+      {day.auto > 0 && <dl className="facts"><div><dt>{isToday && counting?.source === 'health' ? 'From Health Connect' : 'Counted by phone'}</dt><dd>{num(day.auto)}</dd></div><div><dt>Added by you</dt><dd>{num(day.manual)}</dd></div></dl>}
       {autoSteps && <h3>Add steps your phone missed</h3>}
       <div className="chips">{[500, 1000, 2500, 5000].map((v) => <button key={v} className="btn" onClick={() => addSteps(v)}>+{num(v)}</button>)}</div>
       <form className="inline" onSubmit={add}><input aria-label="Steps to add" inputMode="text" enterKeyHint="done" placeholder="Steps from a watch" value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^\d-]/g, ''))} /><button className="btn gold" disabled={!n || Math.abs(n) > 100000}>Add steps</button></form>

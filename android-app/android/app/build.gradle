@@ -1,6 +1,22 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
+def app = new groovy.json.JsonSlurper().parse(file('../../package.json'))
+
+// The signing key and its passwords stay outside this project. See "Signed release" in android-app/README.md.
+def keyFile = file(System.getenv('SOVEREIGN_KEY_PROPERTIES') ?: "${System.getProperty('user.home')}/.sovereign/key.properties")
+def key = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+def keyReady = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].every { key[it] }
+if (keyReady && file(key.storeFile).canonicalPath.startsWith(rootDir.parentFile.parentFile.canonicalPath + File.separator)) {
+    throw new GradleException('Move the signing key out of the project folder, so it can never be published by accident.')
+}
+gradle.taskGraph.whenReady { graph ->
+    if (!keyReady && graph.allTasks.any { it.project == project && it.name in ['packageRelease', 'signReleaseBundle'] }) {
+        throw new GradleException("No signing key. Expected storeFile, storePassword, keyAlias and keyPassword in ${keyFile}")
+    }
+}
+
 android {
     namespace "app.sovereign.fitness"
     compileSdk rootProject.ext.compileSdkVersion
@@ -8,8 +24,9 @@ android {
         applicationId "app.sovereign.fitness"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 8 // raise by one for every release
+        versionName app.version
+        manifestPlaceholders = [plainHttp: "false"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,10 +35,18 @@ android {
         }
     }
     kotlinOptions { jvmTarget = "21" }
+    signingConfigs {
+        release {
+            if (keyReady) { storeFile file(key.storeFile); storePassword key.storePassword; keyAlias key.keyAlias; keyPassword key.keyPassword }
+        }
+    }
     buildTypes {
+        debug { manifestPlaceholders = [plainHttp: "true"] } // for photo estimates through a computer at home
         // Same app under another name, with a stand-in for the step sensor that adb can drive. For testing only.
         sim { initWith debug; applicationIdSuffix ".sim"; matchingFallbacks = ["debug"] }
         release {
+            debuggable false
+            signingConfig keyReady ? signingConfigs.release : null
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -39,6 +64,8 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    // Newer versions need Android SDK 36 and a newer build plugin. This one is the last for SDK 35.
+    implementation "androidx.health.connect:connect-client:1.1.0-alpha11"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

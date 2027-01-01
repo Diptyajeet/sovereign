@@ -15,7 +15,7 @@ Follow [Run the web app](README.md#run-the-web-app), or [`android-app/README.md`
 
 ## Shared rules
 
-`shared/exercises.js`, `shared/goals.js` and `server/foods.js` are copied into `android-app/shared/`. Change both copies together, or the two apps will count differently.
+Everything in `shared/` is copied into `android-app/shared/`. Files with the same name in both `src/` folders and listed in `server/security.test.js` are copies too. Change both copies together, or the two apps will count differently.
 
 ## Licence
 

@@ -51,6 +51,21 @@ class StepLedger(
         return true
     }
 
+    /**
+     * Takes over daily totals from another counter, which has been in use since `since`. On that first day the higher
+     * number is kept, because both may have counted the same walk. Returns true when any day changed.
+     */
+    fun replace(totals: Map<String, Int>, since: String, before: Int): Boolean {
+        var changed = false
+        for ((day, n) in totals) {
+            if (day < since) continue
+            val steps = (if (day == since) maxOf(n, before) else n).coerceIn(0, MAX_PER_DAY.toInt())
+            if (steps != (days[day] ?: 0)) { days[day] = steps; changed = true }
+        }
+        while (days.size > KEEP_DAYS) days.pollFirstEntry()
+        return changed
+    }
+
     /** Shares steps between the days they were walked on, in proportion to the time on each side of midnight. */
     private fun spread(steps: Long, from: Long, to: Long, zone: ZoneId) {
         val end = dayOf(to, zone)

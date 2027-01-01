@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget" android:theme="@style/WidgetTheme"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical"
+    android:background="@drawable/widget_back" android:paddingHorizontal="16dp" android:paddingVertical="10dp">
+    <TextView android:id="@+id/widget_note" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="@string/widget_empty" android:textColor="@color/ink" android:textSize="15sp" android:visibility="gone" />
+    <LinearLayout android:id="@+id/widget_day" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="true">
+            <TextView android:id="@+id/widget_steps" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:text="6,240" android:textColor="@color/ink" android:textSize="26sp" />
+            <TextView android:id="@+id/widget_goal" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:ellipsize="end" android:maxLines="1" android:text="of 8,000 steps" android:textColor="@color/ink_2" android:textSize="14sp" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/widget_bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginVertical="6dp" android:importantForAccessibility="no" android:max="8000" android:progress="6240" android:progressDrawable="@drawable/widget_bar" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <TextView android:id="@+id/widget_water" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="5 of 8 glasses" android:textColor="@color/ink" android:textSize="14sp" />
+            <TextView android:id="@+id/widget_food" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:ellipsize="end" android:maxLines="1" android:text="1,350 of 2,000 kcal" android:textColor="@color/ink" android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

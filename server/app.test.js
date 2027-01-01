@@ -5,26 +5,28 @@ import { openDb } from './db.js';
 import { limiter } from './auth.js';
 import { FoodAIError } from './food-ai.js';
 
-let server; let base;
+let server; let base; let db;
 const iso = (n = 0) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const today = iso();
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const profile = { name: 'Test', sex: 'male', age: 30, height_cm: 180, weight_kg: 80, aim: 'maintain', steps_goal: 5000, workout_goal: 1, water_goal: 2, calorie_goal: 2000, training_days: ALL_DAYS, favorites: ['squat'], today };
 
 before(async () => {
-  const app = createApp(await openDb(':memory:'), {
+  db = await openDb(':memory:');
+  const app = createApp(db, {
+    mail: async () => {},
     analyze: async ({ note }) => { if (note === 'nokey') throw new FoodAIError('not_configured', 'no key', 503); return { is_food: true, items: [] }; },
   });
   server = app.listen(0); await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
-after(() => server.close());
+after(() => { server.close(); db.close(); });
 
 function agent() {
   let cookie = '';
   return async (method, url, body) => {
     const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', cookie }, body: body && JSON.stringify(body) });
-    const set = r.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
+    const set = r.headers.getSetCookie().find((c) => c.startsWith('sovereign_session=')); if (set) cookie = set.split(';')[0];
     return { status: r.status, body: await r.json() };
   };
 }
@@ -93,10 +95,13 @@ test('users cannot touch each other\'s entries; bad input is refused', async () 
 
 test('photo estimate reports a missing key clearly; account deletion works', async () => {
   const c = await signedUp('g@example.com');
+  await db.run("INSERT INTO identities SELECT 'email', email, id FROM users WHERE email = 'g@example.com'");
   const photo = { mediaType: 'image/jpeg', data: 'A'.repeat(200) };
   assert.equal((await c('POST', '/food/analyze', photo)).status, 200);
   const r = await c('POST', '/food/analyze', { ...photo, note: 'nokey' });
   assert.equal(r.status, 503); assert.equal(r.body.code, 'not_configured');
+  process.env.PHOTOS = 'off';
+  try { const off = await c('POST', '/food/analyze', photo); assert.deepEqual([off.status, off.body.code], [503, 'paused']); } finally { delete process.env.PHOTOS; }
   assert.equal((await c('DELETE', '/account', { password: 'wrong' })).status, 403);
   assert.equal((await c('DELETE', '/account', { password: 'example-pass' })).status, 200);
   assert.equal((await c('GET', '/me')).status, 401);

@@ -4,18 +4,20 @@ import { ArrowLeft, Check, Download, LogOut } from 'lucide-react';
 import { api, num, todayStr } from './lib.js';
 import { Field, Segmented, Sheet, Stepper } from './ui.jsx';
 import { SignInMethods } from './SignIn.jsx';
+import { Security, VerifyNote } from './Security.jsx';
 import Figure from './Figure.jsx';
 import { ALL_WORKOUTS } from '../shared/exercises.js';
 import { suggestCalories } from '../shared/goals.js';
+import { ActivityLevel } from './Budget.jsx';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const toForm = (u) => ({ ...u, age: u.age ?? '', height_cm: u.height_cm ?? '', weight_kg: u.weight_kg ?? '' });
-const toPayload = (f) => ({
+export const toForm = (u) => ({ ...u, age: u.age ?? '', height_cm: u.height_cm ?? '', weight_kg: u.weight_kg ?? '' });
+export const toPayload = (f) => ({
   name: f.name, sex: f.sex, age: Number(f.age), height_cm: Number(f.height_cm), weight_kg: Number(f.weight_kg), aim: f.aim,
   steps_goal: f.steps_goal, workout_goal: f.workout_goal, water_goal: f.water_goal, calorie_goal: f.calorie_goal,
   training_days: f.training_days, favorites: f.favorites, today: todayStr(),
 });
-const numbers = (f) => ({ sex: f.sex, aim: f.aim, age: Number(f.age), height_cm: Number(f.height_cm), weight_kg: Number(f.weight_kg) });
+const numbers = (f) => ({ activity: f.activity, sex: f.sex, aim: f.aim, age: Number(f.age), height_cm: Number(f.height_cm), weight_kg: Number(f.weight_kg) });
 
 const About = ({ f, set }) => (
   <>
@@ -26,6 +28,7 @@ const About = ({ f, set }) => (
     </div>
     <div className="group"><span className="group-label">Sex, for the calorie formula</span><Segmented label="Sex" value={f.sex} onChange={(sex) => set({ sex })} options={[['female', 'Female'], ['male', 'Male'], ['unspecified', 'Skip']]} /></div>
     <div className="group"><span className="group-label">What are you working toward?</span><Segmented label="Aim" value={f.aim} onChange={(aim) => set({ aim })} options={[['lose', 'Lose weight'], ['maintain', 'Stay fit'], ['build', 'Build muscle']]} /></div>
+    <ActivityLevel value={f.activity} onChange={(activity) => set({ activity })} />
   </>
 );
 const Movement = ({ f, set }) => (
@@ -56,7 +59,7 @@ const Intake = ({ f, set }) => {
 };
 
 export function Onboarding({ user, onDone, onSignOut }) {
-  const [f, setF] = useState(() => toForm(user));
+  const [f, setF] = useState(() => ({ ...toForm(user), activity: 'light' }));
   const [at, setAt] = useState(0);
   const [dir, setDir] = useState(1);
   const [error, setError] = useState('');
@@ -78,7 +81,7 @@ export function Onboarding({ user, onDone, onSignOut }) {
     if (at === 0) set({ calorie_goal: suggestCalories(numbers(f)) });
     if (at < 3) { setDir(1); return setAt(at + 1); }
     setBusy(true);
-    try { onDone(await api('PUT', '/profile', toPayload(f))); } catch (err) { setError(err.message); setBusy(false); }
+    try { if (f.activity !== 'light') await api('PUT', '/records/activity/me', { value: { level: f.activity } }); onDone(await api('PUT', '/profile', toPayload(f))); } catch (err) { setError(err.message); setBusy(false); }
     return undefined;
   };
   const [title, lede, Body] = steps[at];
@@ -101,16 +104,20 @@ export function Onboarding({ user, onDone, onSignOut }) {
   );
 }
 
-export function Settings({ user, options, setUser, toast, failed, signOut, reset }) {
-  const [f, setF] = useState(() => toForm(user));
+export function Settings({ user, options, setUser, toast, failed, signOut, reset, records, saveRecord }) {
+  const activity = records['activity:me']?.level ?? 'light';
+  const form = (u) => ({ ...toForm(u), activity });
+  const same = (a, b) => JSON.stringify([toPayload(a), a.activity]) === JSON.stringify([toPayload(b), b.activity]);
+  const [f, setF] = useState(() => form(user));
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
   const set = (p) => setF((x) => ({ ...x, ...p }));
-  const dirty = JSON.stringify(toPayload(f)) !== JSON.stringify(toPayload(toForm(user)));
+  const dirty = !same(f, form(user));
   const save = async (e) => {
     e.preventDefault(); setBusy(true);
-    try { const u = await api('PUT', '/profile', toPayload(f)); setUser(u); setF(toForm(u)); toast('Goals saved', 'gold'); } catch (err) { failed(err); }
+    try { if (f.activity !== activity && !await saveRecord('activity', 'me', { level: f.activity })) { setBusy(false); return; }
+      const u = await api('PUT', '/profile', toPayload(f)); setUser(u); setF({ ...toForm(u), activity: f.activity }); toast('Goals saved', 'gold'); } catch (err) { failed(err); }
     setBusy(false);
   };
   const remove = async (e) => { e.preventDefault(); try { await api('DELETE', '/account', user.has_password ? { password } : { email: password }); reset(); } catch (err) { failed(err); } };
@@ -122,12 +129,14 @@ export function Settings({ user, options, setUser, toast, failed, signOut, reset
         <section className="slab"><h2>Food and water</h2><Intake f={f} set={set} /></section>
         <section className="slab span"><h2>Your workouts</h2><Picks f={f} set={set} /></section>
         <section className="slab span"><h2>About you</h2><Field label="Name" value={f.name} onChange={(e) => set({ name: e.target.value })} /><About f={f} set={set} /></section>
-        <AnimatePresence>{dirty && <motion.div className="savebar" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}><span>Unsaved changes</span><button type="button" className="btn" onClick={() => setF(toForm(user))}>Discard</button><button className="btn gold" disabled={busy}>Save goals</button></motion.div>}</AnimatePresence>
+        <AnimatePresence>{dirty && <motion.div className="savebar" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}><span>Unsaved changes</span><button type="button" className="btn" onClick={() => setF(form(user))}>Discard</button><button className="btn gold" disabled={busy}>Save goals</button></motion.div>}</AnimatePresence>
       </form>
-      <section className="slab account"><h2>Account</h2><p>{user.email}</p>
+      <section className="slab account"><h2>Account</h2><p>{user.email}{user.verified && <small className="confirmed"><Check size={15} strokeWidth={3} /> Confirmed</small>}</p>
+        <VerifyNote user={user} options={options} toast={toast} failed={failed} />
         <SignInMethods options={options} toast={toast} failed={failed} />
+        <Security user={user} setUser={setUser} options={options} toast={toast} failed={failed} reset={reset} />
         <div className="row"><a className="btn" href="/api/export" download><Download size={17} /> Export my data</a><button className="btn" onClick={signOut}><LogOut size={17} /> Sign out</button><button className="btn danger" onClick={() => setDeleting(true)}>Delete account</button></div>
-        <p><a className="link" href="/privacy.html">Privacy policy</a></p>
+        <p><a className="link" href="/privacy.html">Privacy policy</a> <small className="version">Version {__APP_VERSION__}</small></p>
       </section>
       <Sheet open={deleting} onClose={() => { setDeleting(false); setPassword(''); }} title="Delete account">
         <form onSubmit={remove} className="stack"><p>This permanently deletes your account and everything you have logged. It cannot be undone, so export your data first if you want a copy.</p>

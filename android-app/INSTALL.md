@@ -20,21 +20,82 @@ After installing, you can turn **Allow from this source** off again.
 
 Walk about 50 steps with the phone on you, wait half a minute, then open the app. The number may differ by a few steps. Steps from before you turned counting on are not included.
 
+### Use Health Connect instead
+
+If your watch or another app already writes steps to Health Connect, open Settings in Sovereign and tap **Use Health Connect instead**. Allow reading **Steps**; nothing else is asked for. The button is missing on phones without Health Connect. To go back, tap **Use this phone’s counter**.
+
+### Test step counting on a real phone
+
+Step counting has only been tested on an emulator. Do each test with the phone's counter first, then again with Health Connect if you use it.
+
+- [ ] **50 steps:** note today's total, walk 50 counted steps with the phone in a pocket and wait a minute. The total should rise by about 45 to 55.
+- [ ] **App closed:** swipe the app away, walk 50 steps, wait a minute and open it. They should be there.
+- [ ] **Phone restarted:** restart, unlock, wait two minutes without opening the app, walk 50 steps, then open it. The old total should still be there, with the new steps added.
+- [ ] **Overnight:** leave the phone overnight. In the morning, today should start near 0 and yesterday should keep its total.
+- [ ] **Battery saver on:** turn it on, close the app, walk 50 steps, wait 15 minutes and open it.
+- [ ] **Health Connect only:** the total should match the one shown in Health Connect for today, and not be the sum of both sources.
+
+Write down the phone model, the Android version and any test that failed.
+
 If steps stop when the app is closed, your phone is probably saving battery. Open **Settings > Apps > Sovereign > Battery** and choose **Unrestricted**. This is common on Xiaomi, Oppo, Vivo, Realme, OnePlus and Samsung phones. Some also have an **Autostart** setting, which should be on. If you force stop the app, counting stays off until you open it again.
+
+## Reminders and the widget
+
+- **Reminders:** open Settings in Sovereign and turn on **Water**, **Meals** or **Workout** under Reminders. Allow notifications when asked. They can come several minutes late. If they do not come at all, set the battery option above to **Unrestricted**.
+- **Widget:** hold an empty spot on the home screen, tap **Widgets**, find Sovereign and drag it out. With app lock on, it shows no numbers.
+
+To check them on a real phone:
+
+- [ ] Set a meal reminder a few minutes ahead, close the app and lock the phone. It should come within about 15 minutes.
+- [ ] Restart the phone. The next reminder should still come.
+- [ ] Set a reminder two minutes ahead and restart the phone at once. It should appear after the restart, up to an hour late.
+- [ ] Log a glass of water. The widget should show it at once.
+
+## Move from version 1.0.0
+
+Version 1.0.0 was signed with a test key. Newer versions use a private key, so Android refuses to install them over 1.0.0. You need to do this once:
+
+1. In the old app, tap your initial at the top right, then **Save a backup**. Save it in **Downloads**.
+2. **Open the Files app and check that the backup is there.** Its name starts with `sovereign-backup`. Removing the old app deletes the diary inside it, so do not continue without this file.
+3. Remove the old app.
+4. Install the new Sovereign.apk as described above.
+5. On the first screen, tap **Restore from a backup file** and choose the backup.
+6. Check your diary, then turn step counting on again in Settings. Turn on photo estimates again if you use them.
+
+The backup from 1.0.0 is not protected by a password. Once your diary is back, save a new one with a password and delete the old file.
+
+Later versions install over this one, and your data stays. Save a backup before each update anyway.
 
 ## Keep your data safe
 
-Everything is stored only on the phone. Removing the app deletes it. Tap your initial at the top right, then **Save a backup**. The backup file holds your health diary, so keep it somewhere private.
+Your diary, step history and photo login are encrypted on the phone, with a key that cannot leave it. Removing the app deletes them.
 
-When you install a newer Sovereign.apk later, install it over the old one. Do not remove the old one first, and your data stays.
+- **Backups:** tap your initial, then **Save a backup**. Choose a password so nobody else can read the file. Write the password down: if you forget it, nobody can open that backup.
+- **New phone:** use [sync](#sync-with-the-website-optional) or a backup. Android's own phone-to-phone copy does not move the diary, because the key stays on the old phone. To use a backup, copy the file over and restore it in the new app.
+- **App lock:** in Settings, tap **Turn on app lock**. Sovereign then asks for your fingerprint, face or phone PIN when you open it, and after 30 seconds away. The phone needs a screen lock. The step notification still shows your count.
+
+## Sync with the website (optional)
+
+Sync keeps the same diary on the website and on your phones. Leave it off and nothing leaves your phone.
+
+1. Tap your initial, then **Set up sync**. Sign in with your website email and password. If you use two-step login, enter the code next.
+2. Check what will be joined. Save a backup, because joining cannot be undone.
+3. Tap **Store online and sync**. From now on your health data is also stored in your website account.
+
+If you sign in to the website with Google or a passkey, choose **Forgot password** there first to set a password.
+
+On a new phone, tap **Bring my diary from my account** on the first screen. **Stop syncing** in Settings leaves the diary on the phone and in your account. To remove the online copy, delete your account on the website.
+
+If you use two phones, a day shows the higher of their two step counts, not the sum.
 
 ## Photo calorie estimates (optional)
 
-These need the Sovereign web app running on your computer, with a Claude key added to it. The web app's README explains the key. Claude charges your Claude account for each photo.
+These use your account on the Sovereign website. They work once the website's owner has added a Claude key, which is not the case on the live site yet. Your email address must be confirmed on the website.
 
-1. In the web app's `.env` file, set `HOST=0.0.0.0` and restart it with `npm start`.
-2. Create an account in the web app if you have not already.
-3. Find the computer's address: **Settings > Network & internet > Wi-Fi > your network**, next to **IPv4 address**. It looks like `192.168.1.5`.
-4. In the phone app, tap your initial, then **Set up photo estimates**, and enter the address with your web app email and password.
+1. In the phone app, tap your initial, then **Turn on photo estimates**.
+2. If you sync, it uses the same account. Otherwise sign in with your website email and password, and a code if you use two-step login.
+3. Take a photo under **Add food**. Check the name, portion and calories before you save. The result is an estimate.
 
-The computer must be on, and the phone must be on the same Wi-Fi. If Windows asks whether to let Node.js through the firewall, allow it on private networks only.
+Each photo goes to the website and on to Anthropic, the company behind Claude. Sovereign does not keep it.
+
+If you run your own copy of the website, choose **Use your own Sovereign website** and enter its `https://` address. A computer at home with an `http://` address works only with a test build. See the [developer guide](README.md#photo-estimates-through-a-home-computer).

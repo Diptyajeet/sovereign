@@ -8,10 +8,13 @@ export const phone = isPhone ? registerPlugin('Sovereign') : new Proxy({
   save: async ({ text }) => localStorage.setItem('sovereign', text),
   stepStatus: async () => ({ sensor: false, enabled: false, permission: 'ask', days: {} }),
   insets: async () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  about: async () => ({ http: true }), lockStatus: async () => ({ available: false, on: false }),
   addListener: async () => ({ remove() {} }),
 }, { get: (t, k) => t[k] ?? (async () => ({})) });
 
-export const api = createEngine({ load: async () => (await phone.load()).text ?? null, save: (text) => phone.save({ text }) });
+/** Called with the kinds of entries changed by an edit, while sync is on. */
+export const edits = new Set();
+export const api = createEngine({ load: async () => (await phone.load()).text ?? null, save: (text) => phone.save({ text }), edited: (kinds) => edits.forEach((f) => f(kinds)) });
 
 /** A light tap you can feel. Kinds: tap, strong, success. */
 export const buzz = (kind = 'tap') => { phone.haptic({ kind }).catch(() => {}); };

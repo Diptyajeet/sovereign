@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Health data stays off cloud backups. Moving straight to a new phone is allowed. -->
+<!-- Health data stays off cloud backups. It cannot move straight to a new phone either: the key that opens it never
+     leaves this phone, so the new one could not read it. A backup file is the way to move. -->
 <data-extraction-rules>
     <cloud-backup><exclude domain="root" path="." /><exclude domain="file" path="." /><exclude domain="sharedpref" path="." /><exclude domain="database" path="." /><exclude domain="external" path="." /></cloud-backup>
-    <device-transfer><include domain="file" path="sovereign.json" /></device-transfer>
+    <device-transfer><exclude domain="root" path="." /><exclude domain="file" path="." /><exclude domain="sharedpref" path="." /><exclude domain="database" path="." /><exclude domain="external" path="." /></device-transfer>
 </data-extraction-rules>

@@ -1,28 +1,18 @@
-// Photo estimates go through the Sovereign server on your own computer, which holds the Claude key.
-// The key is never in this app. The password is used once to sign in and is not stored.
-import { api, phone } from './lib.js';
-import { cleanAddress, isPrivateHost } from './address.js';
+// Photo estimates go through the person's Sovereign website account. The website holds the Claude key and passes the
+// photo to Anthropic. The key is never in this app.
+import { api } from './lib.js';
+import { call } from './server.js';
+import { signOut } from './sync.js';
 
-async function call(address, path, body, cookie) {
-  let r;
-  try { r = await phone.request({ url: `${address}/api${path}`, body: JSON.stringify(body), cookie, home: isPrivateHost(new URL(address).hostname) }); }
-  catch { throw new Error('Your computer could not be reached. Check that it is on, that Sovereign is running there, and that both are on the same Wi-Fi.'); }
-  let data = null; try { data = JSON.parse(r.text); } catch { /* not our server */ }
-  if (!data || (r.status !== 200 && !data.error)) throw new Error('Something answered at that address, but it is not a Sovereign server.');
-  if (r.status !== 200) throw Object.assign(new Error(data.error), { status: r.status, code: data.code });
-  return { data, cookie: r.cookie };
-}
+/** Uses the sign-in that sync already has. It follows sync, so it ends when sync is stopped. */
+export const connectWithSync = () => api('PUT', '/photo', { sync: true });
+export const connect = async ({ address, email, cookie }) => { const old = await api('GET', '/photo'); const link = await api('PUT', '/photo', { address, email, cookie }); if (old && !old.sync) signOut(old); return link; };
+export async function disconnect() { const old = await api('GET', '/photo'); const link = await api('PUT', '/photo', null); if (old && !old.sync) signOut(old); return link; }
 
-export async function connect({ address, email, password }) {
-  const at = cleanAddress(address);
-  const r = await call(at, '/auth/login', { email: email.trim(), password });
-  if (!r.cookie) throw new Error('Something answered at that address, but it is not a Sovereign server.');
-  return api('PUT', '/photo', { address: at, email: email.trim(), cookie: r.cookie });
-}
-export const disconnect = () => api('PUT', '/photo', null);
-
-export async function estimate(link, photo, note) {
+export async function estimate(photo, note) {
   try {
+    const link = await api('GET', '/photo');
+    if (!link) throw Object.assign(new Error('Photo estimates are off. Turn them on in settings.'), { status: 0 });
     const { data } = await call(link.address, '/food/analyze', { mediaType: photo.mediaType, data: photo.data, note }, link.cookie);
     const n = (v, max) => Math.min(max, Math.max(0, Number(v) || 0));
     const items = (Array.isArray(data.items) ? data.items : []).slice(0, 20).map((i) => ({
@@ -31,8 +21,8 @@ export async function estimate(link, photo, note) {
     }));
     return { found: !!data.is_food && items.length > 0, items, confidence: data.confidence, note: String(data.note ?? '') };
   } catch (e) {
-    if (e.status === 401) throw Object.assign(new Error('Your sign-in on the computer has expired. Connect again in settings.'), { code: 'signin' });
-    if (e.code === 'not_configured') throw new Error('Your computer is connected, but it has no Claude key yet. The web app’s README explains how to add one.');
+    if (e.status === 401) throw new Error('Your sign-in for photo estimates has ended. Sign in again in settings.');
+    if (e.code === 'not_configured') throw new Error('The website cannot estimate photos yet, because its owner has not added a Claude key. You can still search or add food by hand.');
     throw e;
   }
 }

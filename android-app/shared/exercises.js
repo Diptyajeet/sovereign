@@ -23,8 +23,10 @@ export const ROUTINES = [
   { id: 'r-pillar', name: 'Pillar', group: 'Core', met: 3, items: ['plank', 'crunch', 'climber', 'bridge'], blurb: 'Core strength and a steadier spine.' },
 ];
 
+/** Any routine the person made. 3.5 METs is the Compendium's value for resistance training with varied exercises. */
+export const OWN = { id: 'custom', name: 'Own routine', group: 'Full body', met: 3.5 };
 export const ALL_WORKOUTS = [...EXERCISES, ...ROUTINES];
-export const findWorkout = (id) => ALL_WORKOUTS.find((w) => w.id === id);
+export const findWorkout = (id) => (id === OWN.id ? OWN : ALL_WORKOUTS.find((w) => w.id === id));
 
 /** Gross energy cost: MET x 3.5 x kg / 200 per minute. An estimate, not a measurement. */
 export const burnKcal = (met, kg, minutes) => Math.round(((met * 3.5 * kg) / 200) * minutes);

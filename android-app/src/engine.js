@@ -1,19 +1,18 @@
 // The whole of Sovereign's data and rules, running on the phone. It answers the same calls the
 // web app sends to its server, so both apps count goals, streaks and history the same way.
 import { z } from 'zod';
-import { ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
+import { OWN, ALL_WORKOUTS, findWorkout, burnKcal, stepKcal } from '../shared/exercises.js';
 import { progressOf } from '../shared/goals.js';
+import { KINDS, RECORDS_VERSION, checkRecord, isKind, readRecord } from '../shared/records.js';
 import { searchFoods } from '../shared/foods.js';
+import { MAX_STEPS, clampSteps, counted, ensureDay, goalsFor, newUid, realDate, shift, total } from './state.js';
+import { adopt, applyRound, join, mark, nextRound } from './sync-state.js';
 
-const isoDate = (d) => d.toISOString().slice(0, 10);
-export const shift = (date, n) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return isoDate(d); };
-const weekday = (date) => new Date(`${date}T00:00:00Z`).getUTCDay();
+export { shift };
 const pad = (n) => String(n).padStart(2, '0');
 export const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(+d) && isoDate(d) === s && s >= '2000-01-01'; };
 const AnyDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(realDate, 'That date is not available.');
 
-const MAX_STEPS = 100000;
 const WORKOUT_IDS = ALL_WORKOUTS.map((w) => w.id);
 const Kg = z.number().min(25, 'Weight must be 25 kg or more.').max(350, 'Weight must be 350 kg or less.');
 const Profile = z.object({
@@ -39,41 +38,54 @@ const FoodItem = z.object({
   kcal: z.number().min(0).max(5000, 'One item can be at most 5,000 kcal.'), protein: grams, carbs: grams, fat: grams,
 });
 const Foods = z.object({ meal: Meal, source: Source, items: z.array(FoodItem).min(1).max(20) });
-const Workout = z.object({ type: z.enum(WORKOUT_IDS), minutes: z.number().positive('Enter how many minutes it took.').max(600), detail: z.string().trim().max(80).default('') });
+const Workout = z.object({ type: z.enum([...WORKOUT_IDS, OWN.id]), minutes: z.number().positive('Enter how many minutes it took.').max(600), detail: z.string().trim().max(80).default('') });
 
 const Count = z.number().int().min(0);
 const Id = z.number().int().positive();
+const Uid = z.string().regex(/^[0-9a-f]{32}$/);
 const Day = z.object({ manual: z.number().int().min(-MAX_STEPS).max(MAX_STEPS), auto: Count.max(MAX_STEPS), water: Count.max(40), steps_goal: Count, workout_goal: Count, water_goal: Count, calorie_goal: Count });
 const Backup = z.object({
   app: z.literal('sovereign'), version: z.literal(1), profile: Profile,
   days: z.record(AnyDate, Day),
-  workouts: z.array(Workout.extend({ id: Id, date: AnyDate, kcal: z.number().min(0) })),
-  foods: z.array(FoodItem.extend({ id: Id, date: AnyDate, meal: Meal, source: Source })),
+  workouts: z.array(Workout.extend({ id: Id, uid: Uid.optional(), date: AnyDate, kcal: z.number().min(0) })),
+  foods: z.array(FoodItem.extend({ id: Id, uid: Uid.optional(), date: AnyDate, meal: Meal, source: Source })),
   weights: z.record(AnyDate, Kg),
+  // Backups from before 1.6.0 have none. Ones that a newer version made and this one cannot use are left out.
+  records: z.record(z.string(), z.unknown()).default({}).transform((all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, readRecord(k, v)]).filter(([, v]) => v !== null))),
 });
 
+// What the server sends. An entry this version does not understand is skipped, never stored.
+const Remote = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('profile'), key: z.literal(''), value: Profile.omit({ weight_kg: true }) }),
+  z.object({ kind: z.literal('goals'), key: AnyDate, value: Day.pick({ steps_goal: true, workout_goal: true, water_goal: true, calorie_goal: true }) }),
+  z.object({ kind: z.literal('water'), key: AnyDate, value: Day.shape.water }),
+  z.object({ kind: z.literal('typed'), key: AnyDate, value: Day.shape.manual }),
+  z.object({ kind: z.literal('count'), key: AnyDate, value: Day.shape.auto }),
+  z.object({ kind: z.literal('weight'), key: AnyDate, value: Kg }),
+  z.object({ kind: z.literal('workout'), key: Uid, value: Workout.extend({ date: AnyDate, kcal: z.number().min(0) }).nullable() }),
+  z.object({ kind: z.literal('food'), key: Uid, value: FoodItem.extend({ date: AnyDate, meal: Meal, source: Source }).nullable() }),
+  z.object({ kind: z.literal('record'), key: z.string(), value: z.unknown() }).refine((c) => c.value === null || readRecord(c.key, c.value) !== null).transform((c) => (c.value === null ? c : { ...c, value: readRecord(c.key, c.value) })),
+]);
+const Changes = z.array(z.unknown()).transform((list) => list.map((c) => Remote.safeParse(c)).filter((r) => r.success).map((r) => r.data));
+const Num = z.number().int().min(0);
+const Reply = z.object({ now: Num, cursor: Num, changes: Changes, refused: z.array(z.object({ kind: z.string(), key: z.string() })) });
+const Link = z.object({ address: z.string(), email: z.string(), cookie: z.string(), account: z.number() });
+
 const DRAFT = { name: '', sex: 'unspecified', age: null, height_cm: null, weight_kg: null, aim: 'maintain', steps_goal: 8000, workout_goal: 1, water_goal: 8, calorie_goal: 2000, training_days: [1, 2, 3, 4, 5], favorites: ['pushup', 'squat', 'plank'] };
-const empty = () => ({ version: 1, onboarded: false, nextId: 1, profile: { ...DRAFT }, days: {}, workouts: [], foods: [], weights: {}, photo: null });
+const empty = () => ({ version: 1, onboarded: false, nextId: 1, profile: { ...DRAFT }, days: {}, workouts: [], foods: [], weights: {}, records: {}, photo: null, sync: null });
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
-const clampSteps = (n) => Math.min(MAX_STEPS, Math.max(0, n));
-const total = (day) => clampSteps(day.manual + day.auto);
 
 /**
- * @param load  () => Promise<string|null>  the saved text, or null on first run
+ * @param load  () => Promise<string|null>  the saved text, or null on first run. Throws with code 'damaged' or 'busy' when it cannot be opened.
  * @param save  (text) => Promise<void>     must not resolve until the text is safely stored
  * @param now   () => Date                  replaced in tests
+ * @param edited (kinds) => void            called after an edit that sync has to send
  */
-export function createEngine({ load, save, now = () => new Date() }) {
+export function createEngine({ load, save, now = () => new Date(), edited = () => {} }) {
   let state = null;
   const today = () => localDate(now());
   const readDate = (v) => { const d = AnyDate.parse(v); if (d > shift(today(), 1)) throw fail(400, 'That date is not available.'); return d; };
 
-  const goalsFor = (s, date) => {
-    const p = s.profile;
-    return { steps_goal: p.steps_goal, water_goal: p.water_goal, calorie_goal: p.calorie_goal, workout_goal: p.training_days.includes(weekday(date)) ? p.workout_goal : 0 };
-  };
-  // Goals are copied onto each day, so changing a goal never rewrites history.
-  const ensureDay = (s, date) => (s.days[date] ??= { manual: 0, auto: 0, water: 0, ...goalsFor(s, date) });
   const user = (s) => ({ ...s.profile, onboarded: s.onboarded });
 
   function readDay(s, date) {
@@ -84,7 +96,7 @@ export function createEngine({ load, save, now = () => new Date() }) {
     const totals = { kcal: sum('kcal'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
     const steps = total(row);
     return {
-      date, steps, auto: row.auto, manual: steps - row.auto, water: row.water, steps_goal: row.steps_goal, workout_goal: row.workout_goal, water_goal: row.water_goal, calorie_goal: row.calorie_goal,
+      date, steps, auto: counted(row), manual: steps - counted(row), water: row.water, steps_goal: row.steps_goal, workout_goal: row.workout_goal, water_goal: row.water_goal, calorie_goal: row.calorie_goal,
       workouts, foods, totals,
       burned: workouts.reduce((n, w) => n + w.kcal, 0) + stepKcal(steps, s.profile.weight_kg ?? 70),
       progress: progressOf({ ...row, steps, workouts: workouts.length, kcal: totals.kcal }),
@@ -149,7 +161,7 @@ export function createEngine({ load, save, now = () => new Date() }) {
     },
     'POST /day/:/steps': (s, [d], body) => {
       const date = readDate(d); const { delta } = z.object({ delta: z.number().int().min(-MAX_STEPS).max(MAX_STEPS) }).parse(body);
-      const day = ensureDay(s, date); day.manual = clampSteps(total(day) + delta) - day.auto;
+      const day = ensureDay(s, date); day.manual = clampSteps(total(day) + delta) - counted(day);
       return readDay(s, date);
     },
     'POST /day/:/water': (s, [d], body) => {
@@ -159,12 +171,12 @@ export function createEngine({ load, save, now = () => new Date() }) {
     },
     'POST /day/:/workouts': (s, [d], body) => {
       const date = readDate(d); const b = Workout.parse(body); ensureDay(s, date);
-      s.workouts.push({ id: s.nextId++, date, ...b, kcal: burnKcal(findWorkout(b.type).met, s.profile.weight_kg ?? 70, b.minutes) });
+      s.workouts.push({ id: s.nextId++, uid: newUid(), date, ...b, kcal: burnKcal(findWorkout(b.type).met, s.profile.weight_kg ?? 70, b.minutes) });
       return readDay(s, date);
     },
     'POST /day/:/foods': (s, [d], body) => {
       const date = readDate(d); const b = Foods.parse(body); ensureDay(s, date);
-      for (const f of b.items) s.foods.push({ id: s.nextId++, date, meal: b.meal, source: b.source, ...f });
+      for (const f of b.items) s.foods.push({ id: s.nextId++, uid: newUid(), date, meal: b.meal, source: b.source, ...f });
       return readDay(s, date);
     },
     'DELETE /workouts/:': (s, [id]) => remove(s, 'workouts', id),
@@ -175,24 +187,63 @@ export function createEngine({ load, save, now = () => new Date() }) {
       s.profile.weight_kg = s.weights[Object.keys(s.weights).sort().at(-1)];
       return user(s);
     },
+    'PUT /records/:/:': (s, [kind, key], body) => {
+      if (!isKind(kind)) throw fail(404, 'Not found.');
+      const value = checkRecord(kind, key, body.value); const name = `${kind}:${key}`;
+      if (!s.records[name] && Object.keys(s.records).filter((k) => k.startsWith(`${kind}:`)).length >= KINDS[kind].max) throw fail(400, `You can keep up to ${KINDS[kind].max} of these. Delete one first.`);
+      s.records[name] = value;
+      return value;
+    },
+    'DELETE /records/:/:': (s, [kind, key]) => { delete s.records[`${kind}:${key}`]; return { ok: true }; },
     // The phone's own count for each day. It replaces the previous count, so repeating a sync is harmless.
     'POST /steps/sync': (s, _p, body) => {
       const b = z.object({ days: z.record(AnyDate, Count) }).parse(body);
       for (const [date, n] of Object.entries(b.days)) if (date <= shift(today(), 1) && (n > 0 || s.days[date])) ensureDay(s, date).auto = Math.min(MAX_STEPS, n);
       return { ok: true };
     },
-    'PUT /photo': (s, _p, body) => { s.photo = z.object({ address: z.string(), email: z.string(), cookie: z.string() }).nullable().parse(body); return s.photo; },
+    'PUT /photo': (s, _p, body) => {
+      const b = z.union([z.object({ sync: z.literal(true) }), z.object({ address: z.string(), email: z.string(), cookie: z.string() })]).nullable().parse(body);
+      if (b?.sync && !s.sync) throw fail(400, 'Sync is off.');
+      s.photo = b; return photoLink(s);
+    },
     'POST /restore': (s, _p, body) => {
       const r = Backup.safeParse(body);
       if (!r.success) throw fail(400, 'That file is not a Sovereign backup, or it is damaged. Nothing was changed.');
       const { app, ...b } = r.data;
       const ids = [...b.workouts, ...b.foods].map((x) => x.id);
       if (new Set(ids).size !== ids.length) throw fail(400, 'That file is not a Sovereign backup, or it is damaged. Nothing was changed.');
-      Object.assign(s, b, { onboarded: true, nextId: ids.reduce((n, i) => Math.max(n, i), 0) + 1 });
+      Object.assign(s, b, { onboarded: true, sync: null, nextId: ids.reduce((n, i) => Math.max(n, i), 0) + 1 });
       return user(s);
     },
     'DELETE /everything': (s) => { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, empty()); return user(s); },
+
+    // ---- Sync. See sync.js for the network side.
+    'POST /sync/start': (s, _p, body) => {
+      const b = z.object({ link: Link, cursor: Num, now: Num, changes: Changes }).parse(body);
+      begin(s, b); join(s, b.changes, today(), +now());
+      return syncStatus(s);
+    },
+    'POST /sync/apply': (s, _p, body) => {
+      const b = z.object({ device: z.string(), since: Num, sent: z.record(z.string(), Num), reply: Reply }).parse(body);
+      // Sync may have been stopped, or started again, while this answer was on its way.
+      if (s.sync?.device === b.device) applyRound(s, b, today(), +now());
+      return syncStatus(s);
+    },
+    'POST /sync/link': (s, _p, body) => {
+      const link = Link.parse(body);
+      if (!s.sync) throw fail(400, 'Sync is off.');
+      if (s.sync.account !== link.account) throw fail(409, `This phone syncs with ${s.sync.email}. Sign in to that account, or stop syncing first.`);
+      Object.assign(s.sync, link, { expired: false });
+      return syncStatus(s);
+    },
+    'POST /sync/expired': (s, _p, body) => { if (s.sync && s.sync.cookie === body?.cookie) s.sync.expired = true; return syncStatus(s); },
+    'DELETE /sync': (s) => { s.sync = null; if (s.photo?.sync) s.photo = null; return syncStatus(s); },
   };
+  /** Photo estimates use their own sign-in, or the one sync has at this moment. */
+  const photoLink = (s) => (s.photo?.sync ? (s.sync ? { sync: true, address: s.sync.address, email: s.sync.email, cookie: s.sync.cookie } : null) : s.photo);
+  // Each start gets a new device ID, which also tells late answers from an earlier start apart.
+  const begin = (s, b) => { s.sync = { ...b.link, device: newUid(), cursor: b.cursor, seen: b.now, last: +now(), records: RECORDS_VERSION, v: 0, dirty: {}, expired: false }; };
+  const syncStatus = (s) => (s.sync ? { on: true, address: s.sync.address, email: s.sync.email, last: s.sync.last, expired: s.sync.expired, waiting: Object.keys(s.sync.dirty).length } : { on: false });
   function remove(s, list, id) {
     const i = s[list].findIndex((x) => x.id === Number(id));
     if (i < 0) throw fail(404, 'That entry is already gone.');
@@ -204,8 +255,19 @@ export function createEngine({ load, save, now = () => new Date() }) {
     'GET /day/:': (s, [d]) => readDay(s, readDate(d)),
     'GET /stats/:': (s, [d]) => stats(s, readDate(d)),
     'GET /foods/search/:': (_s, [q]) => searchFoods(q.slice(0, 60)),
-    'GET /photo': (s) => s.photo,
-    'GET /backup': (s) => ({ app: 'sovereign', version: 1, profile: s.profile, days: s.days, workouts: s.workouts, foods: s.foods, weights: s.weights }),
+    'GET /records': (s) => Object.fromEntries(Object.entries(s.records).filter(([k]) => !KINDS[k.split(':')[0]]?.long)),
+    'GET /records/:': (s, [kind]) => Object.fromEntries(Object.entries(s.records).filter(([k]) => k.startsWith(`${kind}:`)).sort(([a], [b]) => (a < b ? -1 : 1))),
+    'GET /photo': (s) => photoLink(s),
+    'GET /sync': (s) => syncStatus(s),
+    'GET /sync/next': (s, _p, body) => (s.sync && !s.sync.expired ? nextRound(s, +now(), body?.tried) : null),
+    'GET /sync/key': (s) => s.sync && { address: s.sync.address, cookie: s.sync.cookie },
+    /** What turning on sync would do. Works on a copy. */
+    'GET /sync/plan': (s, _p, body) => {
+      const copy = structuredClone(s); const changes = Changes.parse(body.changes);
+      begin(copy, { link: {}, cursor: 0, now: 0 });
+      return join(copy, changes, today(), +now());
+    },
+    'GET /backup': (s) => ({ app: 'sovereign', version: 1, profile: s.profile, days: Object.fromEntries(Object.entries(s.days).map(([date, { others, ...d }]) => [date, { ...d, auto: counted({ ...d, others }) }])), workouts: s.workouts, foods: s.foods, weights: s.weights, records: s.records }),
   };
 
   const match = (table, method, path) => {
@@ -218,24 +280,35 @@ export function createEngine({ load, save, now = () => new Date() }) {
   };
 
   async function run(method, path, body) {
-    if (!state) {
-      const text = await load();
-      let saved = null;
-      if (text) { try { saved = JSON.parse(text); } catch { /* handled below */ } if (saved?.version !== 1) saved = null; }
-      if (text && !saved && path !== '/everything') throw fail(500, 'Your saved data could not be read.', 'damaged');
-      state = { ...empty(), ...saved };
+    // Data that cannot be opened is left alone until a restore or an erase has been stored in its place.
+    let from = state;
+    if (!from) {
+      let saved = null; let trouble = null;
+      try {
+        const text = await load();
+        if (text) { try { saved = JSON.parse(text); } catch { /* handled below */ } if (saved?.version !== 1) { saved = null; trouble = 'damaged'; } }
+      } catch (e) { trouble = e.code === 'damaged' ? 'damaged' : 'busy'; }
+      if (trouble && path !== '/everything' && path !== '/restore') {
+        throw trouble === 'damaged' ? fail(500, 'Your saved data could not be read.', 'damaged')
+          : fail(503, 'Your phone could not open your diary just now. Nothing was changed. Try again, or restart the phone first.', 'busy');
+      }
+      from = { ...empty(), ...saved };
+      if (from.sync) adopt(from, +now());
+      if (!trouble) state = from;
     }
     try {
       const read = match(reads, method, path);
-      if (read) return structuredClone(read.fn(state, read.params));
+      if (read) return structuredClone(read.fn(from, read.params, body));
       const write = match(writes, method, path);
       if (!write) throw fail(404, 'Not found.');
-      const next = structuredClone(state);
+      const next = structuredClone(from);
       const out = write.fn(next, write.params, body);
+      const kinds = from.sync && next.sync && !path.startsWith('/sync/') ? mark(from, next, +now()) : null;
       const text = JSON.stringify(next);
-      if (text !== JSON.stringify(state) || path === '/everything') {
+      if (text !== JSON.stringify(from) || path === '/everything') {
         try { await save(text); } catch { throw fail(507, 'That could not be saved. Check that your phone has free storage.'); }
         state = next;
+        if (kinds?.size) edited(kinds);
       }
       return structuredClone(out);
     } catch (e) {

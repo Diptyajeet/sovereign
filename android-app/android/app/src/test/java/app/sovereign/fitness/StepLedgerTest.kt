@@ -137,4 +137,25 @@ class StepLedgerTest {
         generateSequence(java.time.LocalDate.parse("2024-01-01")) { it.plusDays(1) }.take(450).forEach { n += 10; p.read(n, "${it}T12:00") }
         assertEquals(StepLedger.KEEP_DAYS, p.ledger.days.size)
     }
+
+    @Test fun anotherCounterReplacesDaysAndNeverAddsToThem() {
+        val p = phone()
+        p.read(0, "2026-03-10T09:00"); p.read(500, "2026-03-10T10:00"); p.read(3_500, "2026-03-11T09:00") // the phone counted yesterday and this morning
+        val yesterday = p.day("2026-03-10"); val morning = p.day("2026-03-11")
+        val today = "2026-03-11"
+        assertFalse(p.ledger.replace(mapOf(today to 100), today, morning)); assertEquals(morning, p.day(today)) // the other one saw less of the same day
+        assertTrue(p.ledger.replace(mapOf(today to morning + 700), today, morning)); assertEquals(morning + 700, p.day(today))
+        assertFalse(p.ledger.replace(mapOf(today to morning + 700), today, morning)) // the same answer again
+        assertFalse(p.ledger.replace(mapOf("2026-03-10" to 9), today, morning)); assertEquals(yesterday, p.day("2026-03-10")) // days before the switch stay
+        assertTrue(p.ledger.replace(mapOf("2026-03-12" to 4_000), today, morning)); assertTrue(p.ledger.replace(mapOf("2026-03-12" to 3_900), today, morning)) // corrected later
+        assertEquals(3_900, p.day("2026-03-12"))
+    }
+
+    @Test fun thePhoneCarriesOnFromTheOtherCountersNumber() {
+        val p = phone()
+        p.ledger.replace(mapOf("2026-03-10" to 5_000), "2026-03-10", 1_000)
+        p.ledger.last = null // switching sources forgets the last reading
+        p.read(9_000, "2026-03-10T15:00"); p.read(9_200, "2026-03-10T15:10")
+        assertEquals(5_200, p.day("2026-03-10"))
+    }
 }

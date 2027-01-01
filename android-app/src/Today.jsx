@@ -4,6 +4,8 @@ import Dais from './Dais.jsx';
 import Figure from './Figure.jsx';
 import { MacroBar } from './Food.jsx';
 import { addDays, dayLabel, fmtDate, num, plural, todayStr } from './lib.js';
+import { SleepCard } from './Sleep.jsx';
+import { about, plannedFor } from './Routines.jsx';
 import { findWorkout } from '../shared/exercises.js';
 import { Counting, countingState } from './Counting.jsx';
 
@@ -33,10 +35,11 @@ export function WorkoutLog({ day, change }) {
 }
 
 export default function Today(ctx) {
-  const { user, day, date, setDate, stats, open, play, change } = ctx;
+  const { user, records, day, date, setDate, stats, open, play, change } = ctx;
   const h = new Date().getHours();
   const n = Object.values(day.progress).filter((g) => g.done).length;
   const line = n === 4 ? 'All four goals complete. The throne is yours.' : n === 0 ? 'Four steps to the throne. Take the first.' : `${n} of 4 goals complete.`;
+  const due = plannedFor(date, user, records);
   const plan = user.favorites.map(findWorkout).filter(Boolean);
   const isToday = date === todayStr();
   return (
@@ -49,12 +52,13 @@ export default function Today(ctx) {
         </div>
         <a className={`streak ${stats?.streak ? 'on' : ''}`} href="#progress"><Flame size={20} /><b>{stats?.streak ?? 0}</b><span>day streak</span></a>
       </Dais>
-      {['off', 'blocked'].includes(countingState(ctx.counting)) && <div className="nudge slab"><Counting {...ctx} /></div>}
+      {['off', 'blocked', 'lost'].includes(countingState(ctx.counting)) && <div className="nudge slab"><Counting {...ctx} /></div>}
       <div className="two">
         <section className="slab">
           <header className="slab-head"><h2>{day.workout_goal ? 'Your workouts' : 'Rest day'}</h2><a className="link" href="#workouts">All workouts</a></header>
           {!day.workout_goal && <p className="note">No workout is due. Anything you do still counts toward your totals.</p>}
           <WorkoutLog day={day} change={change} />
+          {due && <ul className="plan due"><li><button onClick={() => play(due)}><Figure id={due.own ? due.items[0].ex || 'custom' : due.id} size={52} /><span className="log-name">{due.name}<small>Planned for {isToday ? 'today' : 'this day'}: {about(due)}</small></span><span className="play"><Play size={16} fill="currentColor" /> Start</span></button></li></ul>}
           <ul className="plan">{plan.map((w) => (
             <li key={w.id}><button onClick={() => play(w)}><Figure id={w.id} size={52} /><span className="log-name">{w.name}<small>{describe(w)}</small></span><span className="play"><Play size={16} fill="currentColor" /> Start</span></button></li>
           ))}</ul>
@@ -67,6 +71,7 @@ export default function Today(ctx) {
           <p className="burn"><Flame size={17} /> {plural(day.burned, 'kcal', 'kcal')} burned from steps and workouts (estimate)</p>
         </section>
       </div>
+      <SleepCard {...ctx} />
     </>
   );
 }

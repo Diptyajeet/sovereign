@@ -1,24 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Check, Download, Upload } from 'lucide-react';
 import { api, buzz, num, phone } from './lib.js';
 import { useBack } from './back.js';
 import { Counting } from './Counting.jsx';
+import { Reminders } from './Reminders.jsx';
 import { PhotoSetup } from './PhotoSetup.jsx';
-import { RestoreButton, saveBackup } from './Backup.jsx';
+import { BackupButton, RestoreButton } from './Backup.jsx';
+import { Lock } from './Lock.jsx';
+import { SyncSettings, useSync } from './Sync.jsx';
+import { stop } from './sync.js';
 import { Field, Segmented, Sheet, Stepper } from './ui.jsx';
 import Figure from './Figure.jsx';
 import { ALL_WORKOUTS } from '../shared/exercises.js';
 import { suggestCalories } from '../shared/goals.js';
+import { ActivityLevel } from './Budget.jsx';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const toForm = (u) => ({ ...u, age: u.age ?? '', height_cm: u.height_cm ?? '', weight_kg: u.weight_kg ?? '' });
-const toPayload = (f) => ({
+export const toForm = (u) => ({ ...u, age: u.age ?? '', height_cm: u.height_cm ?? '', weight_kg: u.weight_kg ?? '' });
+export const toPayload = (f) => ({
   name: f.name, sex: f.sex, age: Number(f.age), height_cm: Number(f.height_cm), weight_kg: Number(f.weight_kg), aim: f.aim,
   steps_goal: f.steps_goal, workout_goal: f.workout_goal, water_goal: f.water_goal, calorie_goal: f.calorie_goal,
   training_days: f.training_days, favorites: f.favorites,
 });
-const numbers = (f) => ({ sex: f.sex, aim: f.aim, age: Number(f.age), height_cm: Number(f.height_cm), weight_kg: Number(f.weight_kg) });
+const numbers = (f) => ({ activity: f.activity, sex: f.sex, aim: f.aim, age: Number(f.age), height_cm: Number(f.height_cm), weight_kg: Number(f.weight_kg) });
 
 const About = ({ f, set }) => (
   <>
@@ -29,6 +34,7 @@ const About = ({ f, set }) => (
     </div>
     <div className="group"><span className="group-label">Sex, for the calorie formula</span><Segmented label="Sex" value={f.sex} onChange={(sex) => set({ sex })} options={[['female', 'Female'], ['male', 'Male'], ['unspecified', 'Skip']]} /></div>
     <div className="group"><span className="group-label">What are you working toward?</span><Segmented label="Aim" value={f.aim} onChange={(aim) => set({ aim })} options={[['lose', 'Lose weight'], ['maintain', 'Stay fit'], ['build', 'Build muscle']]} /></div>
+    <ActivityLevel value={f.activity} onChange={(activity) => set({ activity })} />
   </>
 );
 const Movement = ({ f, set }) => (
@@ -59,7 +65,7 @@ const Intake = ({ f, set }) => {
 };
 
 export function Onboarding({ user, onDone, onExit, ...phoneCtx }) {
-  const [f, setF] = useState(() => toForm(user));
+  const [f, setF] = useState(() => ({ ...toForm(user), activity: 'light' }));
   const [at, setAt] = useState(0);
   const [dir, setDir] = useState(1);
   const [error, setError] = useState('');
@@ -83,7 +89,7 @@ export function Onboarding({ user, onDone, onExit, ...phoneCtx }) {
     document.activeElement?.blur(); window.scrollTo(0, 0);
     if (at < last) { setDir(1); return setAt(at + 1); }
     setBusy(true);
-    try { onDone(await api('PUT', '/profile', toPayload(f))); } catch (err) { setError(err.message); setBusy(false); }
+    try { if (f.activity !== 'light') await api('PUT', '/records/activity/me', { value: { level: f.activity } }); onDone(await api('PUT', '/profile', toPayload(f))); } catch (err) { setError(err.message); setBusy(false); }
     return undefined;
   };
   const [title, lede, Body] = steps[at];
@@ -109,18 +115,26 @@ export function Onboarding({ user, onDone, onExit, ...phoneCtx }) {
 }
 
 export function Settings(ctx) {
-  const { user, setUser, toast, failed, reset } = ctx;
-  const [f, setF] = useState(() => toForm(user));
+  const { user, setUser, toast, failed, reset, records, saveRecord } = ctx;
+  const activity = records['activity:me']?.level ?? 'light';
+  const form = (u) => ({ ...toForm(u), activity });
+  const same = (a, b) => JSON.stringify([toPayload(a), a.activity]) === JSON.stringify([toPayload(b), b.activity]);
+  const [f, setF] = useState(() => form(user));
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
-  const dirty = JSON.stringify(toPayload(f)) !== JSON.stringify(toPayload(toForm(user)));
+  const dirty = !same(f, form(user));
+  // Goals changed on another device appear here, unless you are in the middle of changing them yourself.
+  const shown = useRef(form(user));
+  useEffect(() => { if (same(f, shown.current)) setF(form(user)); shown.current = form(user); }, [user, activity]);
+  const synced = useSync()?.on;
   const save = async (e) => {
     e.preventDefault(); setBusy(true);
-    try { const u = await api('PUT', '/profile', toPayload(f)); setUser(u); setF(toForm(u)); toast('Goals saved', 'gold'); buzz('success'); } catch (err) { failed(err); }
+    try { if (f.activity !== activity && !await saveRecord('activity', 'me', { level: f.activity })) { setBusy(false); return; }
+      const u = await api('PUT', '/profile', toPayload(f)); setUser(u); setF({ ...toForm(u), activity: f.activity }); toast('Goals saved', 'gold'); buzz('success'); } catch (err) { failed(err); }
     setBusy(false);
   };
-  const remove = async () => { try { await phone.clearSteps(); await api('DELETE', '/everything'); reset(); } catch (err) { failed(err); } };
+  const remove = async () => { try { if (synced) await stop(); await phone.clearSteps(); await api('DELETE', '/everything'); reset(); } catch (err) { failed(err); } };
   return (
     <>
       <header className="page-head"><h1>Goals and settings</h1></header>
@@ -129,15 +143,19 @@ export function Settings(ctx) {
         <section className="slab"><h2>Food and water</h2><Intake f={f} set={set} /></section>
         <section className="slab span"><h2>Your workouts</h2><Picks f={f} set={set} /></section>
         <section className="slab span"><h2>About you</h2><Field label="Name" maxLength={40} value={f.name} onChange={(e) => set({ name: e.target.value })} /><About f={f} set={set} /></section>
-        <AnimatePresence>{dirty && <motion.div className="savebar" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}><button type="button" className="btn" onClick={() => setF(toForm(user))}>Discard</button><button className="btn gold" disabled={busy}>Save goals</button></motion.div>}</AnimatePresence>
+        <AnimatePresence>{dirty && <motion.div className="savebar" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}><button type="button" className="btn" onClick={() => setF(form(user))}>Discard</button><button className="btn gold" disabled={busy}>Save goals</button></motion.div>}</AnimatePresence>
       </form>
       <section className="slab stack"><h2>Step counting</h2><Counting {...ctx}>Turn off</Counting></section>
+      <SyncSettings toast={toast} failed={failed} />
       <PhotoSetup {...ctx} />
-      <section className="slab stack"><h2>Your data</h2><p>Everything is stored only on this phone. If the phone is lost or the app is removed, it is gone, so save a backup now and then.</p>
-        <div className="row start"><button className="btn" onClick={() => saveBackup(toast)}><Download size={17} /> Save a backup</button><RestoreButton className="btn" toast={toast} warn onDone={(u) => { setUser(u); setF(toForm(u)); }}><Upload size={17} /> Restore</RestoreButton><button className="btn danger" onClick={() => setDeleting(true)}>Delete everything</button></div>
+      <Reminders user={user} toast={toast} />
+      <Lock toast={toast} />
+      <section className="slab stack"><h2>Your data</h2><p>{synced ? 'Your diary is stored encrypted on this phone, with a copy in your account. A backup now and then is still a good idea.' : 'Everything is stored only on this phone, encrypted. If the phone is lost or the app is removed, it is gone, so save a backup now and then. To move to a new phone, use a backup or sync.'}</p>
+        <div className="row start"><BackupButton className="btn" toast={toast}><Download size={17} /> Save a backup</BackupButton><RestoreButton className="btn" toast={toast} warn onDone={(u) => { setUser(u); setF(form(u)); }}><Upload size={17} /> Restore</RestoreButton><button className="btn danger" onClick={() => setDeleting(true)}>Delete everything</button></div>
+        <p className="note">Version {__APP_VERSION__}</p>
       </section>
       <Sheet open={deleting} onClose={() => setDeleting(false)} title="Delete everything?">
-        <p>This permanently deletes your goals, history and counted steps from this phone. It cannot be undone. Save a backup first if you want a copy.</p>
+        <p>This permanently deletes your goals, history and counted steps from this phone. It cannot be undone. Save a backup first if you want a copy.{synced ? ' Sync stops, and your account keeps its copy. To delete that too, use the website’s Settings.' : ''}</p>
         <button className="btn danger wide" onClick={remove}>Delete everything</button><button className="btn wide" onClick={() => setDeleting(false)}>Keep my data</button>
       </Sheet>
     </>
